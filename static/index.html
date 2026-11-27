@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%2300e5ff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%2300e5ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="grid-bg"></div>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<!-- ================= BOOT ================= -->
+<div id="boot">
+  <div class="boot-inner">
+    <div class="boot-logo">
+      <svg viewBox="0 0 200 200" class="boot-ring">
+        <circle cx="100" cy="100" r="90" class="br1"/>
+        <circle cx="100" cy="100" r="74" class="br2"/>
+        <circle cx="100" cy="100" r="58" class="br3"/>
+      </svg>
+      <div class="boot-title">J.A.R.V.I.S.</div>
+    </div>
+    <div class="boot-credit">
+      <span class="bc-name">J.A.R.V.I.S.</span>
+      <span class="bc-by">created by <b>Ishan Bhimani</b></span>
+    </div>
+    <pre id="boot-log"></pre>
+    <button id="boot-btn" class="hud-btn big" disabled>INITIALIZE</button>
+    <div class="boot-sub">Just A Rather Very Intelligent System · powered by Claude</div>
+  </div>
+</div>
+
+<!-- ================= HUD ================= -->
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <span class="brand-name">J.A.R.V.I.S.</span>
+      <span class="brand-ver">MK&nbsp;V</span>
+    </div>
+    <div class="top-center">
+      <span id="conn" class="pill"><i></i><b>CONNECTING</b></span>
+      <span id="model-pill" class="pill dim">—</span>
+      <span id="mem-pill" class="pill dim" title="Long-term memories">MEM 0</span>
+      <span id="usage-pill" class="pill dim" title="Claude plan usage: 5-hour window · weekly window · requests today">PLAN —</span>
+      <span id="voice-pill" class="pill dim" title="Voice engine">VOICE —</span>
+      <button id="update-pill" class="pill update" title="A new version of J.A.R.V.I.S. is available" hidden>⬆ UPDATE</button>
+    </div>
+    <div class="top-right">
+      <div class="clock"><span id="clock-time">--:--:--</span><span id="clock-date">—</span></div>
+      <button id="btn-voice" class="icon-btn" title="Toggle voice output (V)">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12"/></svg>
+      </button>
+      <button id="btn-reset" class="icon-btn" title="New conversation">
+        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>
+      </button>
+      <button id="btn-power" class="icon-btn power" title="Shut down J.A.R.V.I.S.">
+        <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
+      </button>
+      <button id="btn-settings" class="icon-btn" title="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT -->
+    <aside class="col left">
+      <section class="panel">
+        <h3><span>System Diagnostics</span><em id="host">—</em></h3>
+        <div class="gauges">
+          <div class="gauge" id="g-cpu"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="42"/><circle class="val" cx="50" cy="50" r="42"/></svg><div class="g-num"><b>0</b><small>%</small></div><label>CPU</label></div>
+          <div class="gauge" id="g-mem"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="42"/><circle class="val" cx="50" cy="50" r="42"/></svg><div class="g-num"><b>0</b><small>%</small></div><label>MEMORY</label></div>
+          <div class="gauge" id="g-disk"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="42"/><circle class="val" cx="50" cy="50" r="42"/></svg><div class="g-num"><b>0</b><small>%</small></div><label>DISK</label></div>
+        </div>
+        <canvas id="spark" height="56"></canvas>
+        <dl class="stats">
+          <div><dt>OS</dt><dd id="s-os">—</dd></div>
+          <div><dt>Uptime</dt><dd id="s-up">—</dd></div>
+          <div><dt>Processes</dt><dd id="s-proc">—</dd></div>
+          <div><dt>Net ↑/↓</dt><dd id="s-net">—</dd></div>
+          <div><dt>Power</dt><dd id="s-batt">—</dd></div>
+        </dl>
+      </section>
+      <section class="panel grow">
+        <h3><span>Activity</span><em id="act-count">0 ops</em></h3>
+        <ol id="activity" class="activity"><li class="empty">No operations yet.</li></ol>
+      </section>
+    </aside>
+
+    <!-- CENTER -->
+    <section class="col center">
+      <div id="timers" class="timers"></div>
+      <div class="reactor-wrap" id="reactor-wrap">
+        <canvas id="wave"></canvas>
+        <svg class="reactor" viewBox="0 0 400 400" aria-hidden="true">
+          <defs>
+            <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="28%" stop-color="#bff8ff"/>
+              <stop offset="60%" style="stop-color:var(--accent)"/>
+              <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0"/>
+            </radialGradient>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="3.2" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <g filter="url(#glow)">
+            <g class="ring r-outer"><circle cx="200" cy="200" r="190" class="thin dash-a"/></g>
+            <g class="ring r-ticks" id="ticks"></g>
+            <g class="ring r-seg"><circle cx="200" cy="200" r="158" class="seg"/></g>
+            <g class="ring r-arc1">
+              <path d="M200 60 A140 140 0 0 1 340 200" class="arc"/>
+              <path d="M200 340 A140 140 0 0 1 60 200" class="arc"/>
+            </g>
+            <g class="ring r-arc2">
+              <path d="M200 76 A124 124 0 0 1 307 138" class="arc fine"/>
+              <path d="M200 324 A124 124 0 0 1 93 262" class="arc fine"/>
+              <path d="M324 200 A124 124 0 0 1 307 262" class="arc fine"/>
+              <path d="M76 200 A124 124 0 0 1 93 138" class="arc fine"/>
+            </g>
+            <g class="ring r-inner"><circle cx="200" cy="200" r="104" class="thin dash-b"/></g>
+            <g class="ring r-tri" id="tri"></g>
+            <circle cx="200" cy="200" r="74" class="core-ring"/>
+          </g>
+        </svg>
+        <div class="core" id="core"></div>
+        <div class="reactor-label">
+          <div id="state-label">STANDING BY</div>
+          <div id="state-sub">Say “Jarvis” or press <kbd>Ctrl</kbd> + <kbd>Space</kbd></div>
+        </div>
+      </div>
+
+      <div id="caption" class="caption"></div>
+
+      <form id="composer" class="composer" autocomplete="off">
+        <button type="button" id="btn-mic" class="mic" title="Push to talk (Ctrl+Space)">
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <input id="input" type="text" placeholder="Give an instruction…" spellcheck="false">
+        <label class="wake" title="Listen continuously for the wake word “Jarvis”">
+          <input type="checkbox" id="wake-toggle"><span>WAKE</span>
+        </label>
+        <button type="submit" id="btn-send" class="send" title="Send (Enter)">
+          <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" id="btn-stop" class="send stop" title="Stop (Esc)" hidden>
+          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- RIGHT -->
+    <aside class="col right">
+      <section class="panel grow">
+        <h3><span>Comms Log</span><em id="turns">0 exchanges</em></h3>
+        <div id="log" class="log">
+          <div class="msg sys">Secure channel established. Awaiting instruction.</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- ================= MODALS ================= -->
+<div id="confirm" class="modal" hidden>
+  <div class="modal-card warn">
+    <div class="modal-head"><span class="blink-dot"></span>AUTHORIZATION REQUIRED</div>
+    <p id="confirm-reason" class="modal-reason"></p>
+    <pre id="confirm-detail" class="modal-code"></pre>
+    <div class="modal-actions">
+      <button id="confirm-deny" class="hud-btn ghost">DENY <kbd>N</kbd></button>
+      <button id="confirm-ok" class="hud-btn danger">AUTHORIZE <kbd>Y</kbd></button>
+    </div>
+  </div>
+</div>
+
+<div id="settings" class="modal" hidden>
+  <form class="modal-card wide" id="settings-form">
+    <div class="modal-head">CONFIGURATION</div>
+
+    <div class="sect">Intelligence</div>
+    <div class="seg-ctl" id="engine-ctl">
+      <button type="button" data-v="plan">My Claude plan <small>via Claude Code · no API key</small></button>
+      <button type="button" data-v="api">API key <small>pay-as-you-go · fastest</small></button>
+    </div>
+    <div id="plan-box">
+      <p id="plan-status" class="note"></p>
+      <div class="row2">
+        <label class="field"><span>Model</span>
+          <select id="cfg-plan-model">
+            <option value="haiku">Haiku: lightest on usage, fastest (recommended)</option>
+            <option value="sonnet">Sonnet: smarter, uses more</option>
+            <option value="opus">Opus: smartest, uses the most</option>
+          </select>
+        </label>
+        <label class="field"><span>Max steps per request</span>
+          <input type="number" id="cfg-steps" min="1" max="20"><small>Caps tool use (searches, commands) per request.</small>
+        </label>
+      </div>
+      <label class="field"><span>Usage guard: pause JARVIS at <b id="cap-val">60</b>% of my plan limit</span>
+        <input type="range" id="cfg-cap" min="10" max="100" step="5">
+        <small>Applies to both your 5-hour and weekly Claude limits, so you always keep room for your normal Claude use.</small>
+      </label>
+      <div class="row2">
+        <label class="field"><span>Daily request limit</span><input type="number" id="cfg-daily" min="1" max="2000"></label>
+        <label class="field"><span>Refresh conversation after</span><input type="number" id="cfg-exch" min="2" max="50"><small>exchanges (keeps each request small)</small></label>
+      </div>
+      <label class="check"><input type="checkbox" id="cfg-web"> Allow web search &amp; page reading <small>(uses more usage)</small></label>
+    </div>
+    <div id="api-box">
+      <label class="field"><span>Anthropic API key</span>
+        <input type="password" id="cfg-key" placeholder="sk-ant-…  (stored locally in ~/.jarvis)">
+        <small id="cfg-key-hint"></small>
+      </label>
+      <label class="field"><span>Reasoning depth</span>
+        <select id="cfg-effort">
+          <option value="low">Low: fastest replies</option>
+          <option value="medium">Medium: balanced</option>
+          <option value="high">High: deeper thinking</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="sect">Persona</div>
+    <div class="row2">
+      <label class="field"><span>Your name</span><input id="cfg-name" placeholder="optional"></label>
+      <label class="field"><span>How should I address you?</span><input id="cfg-hon" placeholder="e.g. sir, ma'am, boss"></label>
+    </div>
+
+    <div class="sect">Voice</div>
+    <p id="voice-status" class="note"></p>
+    <div class="row2">
+      <label class="field"><span>Voice</span><select id="cfg-voice"></select></label>
+      <label class="field"><span>Speed <b id="rate-val"></b></span><input type="range" id="cfg-rate" min="0.75" max="1.3" step="0.05"></label>
+    </div>
+    <div class="row2">
+      <label class="check"><input type="checkbox" id="cfg-holo"> Holographic filter <small>(subtle AI-system sheen)</small></label>
+      <label class="field"><button type="button" id="cfg-test" class="hud-btn ghost">PLAY SAMPLE</button></label>
+    </div>
+
+    <div class="sect">Updates</div>
+    <div class="upd-row">
+      <p id="upd-status" class="note">Version —</p>
+      <div class="upd-btns">
+        <button type="button" id="upd-check" class="hud-btn ghost">CHECK</button>
+        <button type="button" id="upd-apply" class="hud-btn" hidden>UPDATE NOW</button>
+      </div>
+    </div>
+
+    <div class="sect">Appearance</div>
+    <div class="swatches" id="swatches">
+      <button type="button" data-c="#00e5ff" style="--c:#00e5ff"></button>
+      <button type="button" data-c="#ffb020" style="--c:#ffb020"></button>
+      <button type="button" data-c="#ff3b5c" style="--c:#ff3b5c"></button>
+      <button type="button" data-c="#7cff6b" style="--c:#7cff6b"></button>
+      <button type="button" data-c="#b48cff" style="--c:#b48cff"></button>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" id="settings-cancel" class="hud-btn ghost">CLOSE</button>
+      <button type="submit" class="hud-btn">SAVE</button>
+    </div>
+  </form>
+</div>
+
+<div id="power" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">SHUT DOWN</div>
+    <p class="modal-reason">Power down J.A.R.V.I.S. completely? Any running request stops, and nothing uses your Claude plan until you open it again.</p>
+    <div class="modal-actions">
+      <button id="power-cancel" class="hud-btn ghost">CANCEL</button>
+      <button id="power-ok" class="hud-btn danger">SHUT DOWN</button>
+    </div>
+  </div>
+</div>
+
+<div id="updating" hidden>
+  <div class="off-inner">
+    <svg viewBox="0 0 200 200" class="upd-ring"><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="62" class="r2"/></svg>
+    <div class="upd-title">UPDATING J.A.R.V.I.S.</div>
+    <p id="upd-msg">Downloading the latest version…</p>
+  </div>
+</div>
+
+<div id="offline" hidden>
+  <div class="off-inner">
+    <svg viewBox="0 0 24 24" class="off-icon"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
+    <div class="off-title">J.A.R.V.I.S. OFFLINE</div>
+    <p>All systems powered down. You can close this window.<br>Open the <b>JARVIS</b> app whenever you need me again.</p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
