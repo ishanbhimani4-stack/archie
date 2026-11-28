@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import signal
 import sys
@@ -35,6 +36,25 @@ PLAN_USAGE: dict = {}
 ACTIVE_PROCS: set[asyncio.subprocess.Process] = set()
 
 TOOL_NAME = {"WebSearch": "web_search", "WebFetch": "web_fetch"}
+CONNECTORS: list[str] = []   # claude.ai connectors Claude Code reported on the last request
+
+# Smart routing: everyday chat on the light model, hard work on the smart one.
+HARD_RX = re.compile(r"\b(think( really)? hard|in depth|step[- ]by[- ]step|explain|essay|outline|proofread|edit my|"
+                     r"solve|prove|derive|integral|derivative|calculus|physics|chemistry|equation|optimi[sz]|"
+                     r"plan (my|out|a)|study plan|compare|analy[sz]e|summari[sz]e|research|debug|code|program|"
+                     r"write (a|an|me|my)|draft|create (a|an)|build|fix)\b", re.I)
+OPUS_RX = re.compile(r"\b(think really hard|use opus|maximum effort|be extremely thorough)\b", re.I)
+
+
+def choose_model(text: str, cfg: dict, has_files: bool) -> str:
+    base = cfg.get("plan_model", "haiku")
+    if not cfg.get("smart_routing", True):
+        return base
+    if OPUS_RX.search(text):
+        return "opus"
+    if has_files or HARD_RX.search(text) or len(text) > 280:
+        return cfg.get("smart_model", "sonnet")
+    return base
 
 
 # --------------------------------------------------------------------------- #
@@ -59,6 +79,13 @@ def _clean_env() -> dict:
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
         env.pop(k, None)
     env["MCP_TOOL_TIMEOUT"] = "330000"  # leave time for you to approve commands
+    return env
+
+
+def _env_for(cfg: dict) -> dict:
+    env = _clean_env()
+    if not cfg.get("claude_connectors", True):
+        env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
     return env
 
 
@@ -136,10 +163,10 @@ def guard(cfg: dict) -> str | None:
 # --------------------------------------------------------------------------- #
 # The turn
 # --------------------------------------------------------------------------- #
-def _mcp_config(port: int, token: str) -> str:
+def _mcp_config(port: int, token: str, full: bool) -> str:
     return json.dumps({"mcpServers": {"archie": {
         "type": "stdio", "command": sys.executable, "args": [str(HERE / "mcp_tools.py")],
-        "env": {"ARCHI_URL": f"http://127.0.0.1:{port}", "ARCHI_TOKEN": token,
+        "env": {"ARCHI_URL": f"http://127.0.0.1:{port}", "ARCHI_TOKEN": token, "ARCHI_FULL": "1" if full else "0",
                 "ARCHI_HOME": str(T.DATA_DIR), "PYTHONPATH": str(HERE)},
     }}})
 
@@ -159,7 +186,8 @@ def _kill(p) -> None:
         pass
 
 
-async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port: int, token: str) -> None:
+async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port: int, token: str,
+                        files: list[str] | None = None) -> None:
     send = session.send
     exe = find_claude()
     if not exe:
@@ -179,20 +207,34 @@ async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port:
         session.plan_sid, session.plan_exchanges = None, 0
         await send({"type": "context_refresh"})
 
-    tools = "WebSearch,WebFetch" if cfg.get("web_enabled", True) else ""
-    allowed = "mcp__archie " + ("WebSearch WebFetch" if tools else "")
+    files = files or []
+    full = bool(cfg.get("full_tools", True))
+    web = cfg.get("web_enabled", True)
+    tool_list = (["Read", "Write", "Edit", "Bash", "Glob", "Grep"] if full else (["Read"] if files else []))
+    tool_list += ["WebSearch", "WebFetch"] if web else []
+    allowed = ["mcp__archie", "Read", "Glob", "Grep"] + (["WebSearch", "WebFetch"] if web else [])
+    model = choose_model(text, cfg, bool(files))
+    await send({"type": "model", "name": model})
     base = [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--model", cfg.get("plan_model", "haiku"), "--effort", cfg.get("plan_effort", "low"),
-            "--max-turns", str(int(cfg.get("max_steps", 6))),
-            "--tools", tools, "--allowedTools", allowed.strip(),
-            "--mcp-config", _mcp_config(port, token), "--strict-mcp-config",
-            "--permission-prompts", "none", "--setting-sources", "", "--disable-slash-commands",
+            "--model", model, "--effort", cfg.get("plan_effort", "low"),
+            "--max-turns", str(int(cfg.get("max_steps", 10))),
+            "--tools", ",".join(tool_list), "--allowedTools", " ".join(allowed),
+            "--mcp-config", _mcp_config(port, token, full), "--strict-mcp-config",
+            "--setting-sources", "", "--disable-slash-commands",
+            "--add-dir", str(T.DATA_DIR / "uploads"),
             "--system-prompt", system_prompt]
+    if full:
+        # Every Write / Edit / Bash (and any connector action) is routed to Archi's approval screen.
+        base += ["--permission-prompt-tool", "mcp__archie__approve", "--add-dir", str(Path.home())]
+    else:
+        base += ["--permission-prompts", "none"]
+    if files:
+        text = text + "\n\n[Ishan attached these files — open them with the Read tool: " + ", ".join(files) + "]"
 
     for attempt in range(2):
         cmd = base + (["--resume", session.plan_sid] if session.plan_sid else [])
         _bump_requests()
-        result = await _stream(session, cmd, text)
+        result = await _stream(session, cmd, text, cfg)
         if result.get("retry_fresh") and session.plan_sid and attempt == 0:
             session.plan_sid = None
             continue
@@ -201,11 +243,11 @@ async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port:
     await send(usage_snapshot(cfg))
 
 
-async def _stream(session, cmd: list[str], text: str) -> dict:
+async def _stream(session, cmd: list[str], text: str, cfg: dict) -> dict:
     send = session.send
     proc = await asyncio.create_subprocess_exec(
         *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE, cwd=str(WORKSPACE), env=_clean_env(),
+        stderr=asyncio.subprocess.PIPE, cwd=str(WORKSPACE), env=_env_for(cfg),
         start_new_session=(os.name != "nt"), limit=16 * 1024 * 1024)
     ACTIVE_PROCS.add(proc)
     session.plan_proc = proc
@@ -225,6 +267,9 @@ async def _stream(session, cmd: list[str], text: str) -> dict:
             et = ev.get("type")
             if ev.get("parent_tool_use_id"):
                 continue
+            if et == "system" and ev.get("subtype") == "init":
+                CONNECTORS[:] = [m.get("name", "") for m in ev.get("mcp_servers", [])
+                                 if m.get("name") != "archie" and m.get("status") in (None, "connected")]
             if et == "stream_event":
                 e = ev["event"]
                 if e["type"] == "content_block_start":

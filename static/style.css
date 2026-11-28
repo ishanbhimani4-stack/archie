@@ -656,3 +656,19 @@ html.screen-on .timers { position: static; flex-direction: row; flex-wrap: wrap;
 #btn-hear.off .slash { opacity: 1; }
 .mic:disabled { opacity: .35; cursor: not-allowed; animation: none; }
 html.mic-off #state-sub { color: var(--danger); }
+
+/* attachments */
+.mic.attach svg { stroke: var(--accent2); }
+.attachments { width: min(760px, 100%); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.att { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; max-width: 240px; }
+.att img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; }
+.att .ico { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; background: rgba(var(--accent-rgb), .12); font-family: var(--font-mono); font-size: 10px; color: var(--accent); }
+.att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att button { border: 0; background: none; color: var(--dim); cursor: pointer; font-size: 16px; }
+.att.up { opacity: .6; }
+.dropzone { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; background: rgba(var(--accent-rgb), .12); backdrop-filter: blur(3px); pointer-events: none; }
+.dropzone div { padding: 30px 46px; border: 3px dashed var(--accent); border-radius: 20px; background: var(--modal); font-family: var(--font-hd); letter-spacing: .15em; color: var(--accent); }
+.msg .files { font-size: 12px; color: var(--dim); margin-top: 4px; }
+select.inline { background: var(--well); border: 1px solid var(--line); color: var(--text); font: inherit; padding: 2px 6px; margin: 0 4px; }
+@media (max-width: 560px) { .attachments { width: 100%; } }
+html.screen-on .attachments { width: 100% !important; }

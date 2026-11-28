@@ -1,6 +1,6 @@
 {
-  "version": "3.5.3",
+  "version": "3.6.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Archi no longer mistakes his own voice for yours after long replies like briefings. Your study planner is read around today's date, so upcoming deadlines show up instead of old completed items."
+  "notes": "Full Claude: smart model routing (Sonnet for hard questions, Opus on request), Claude Code's own file and coding tools with every change approved by you, attach files and photos (paperclip, drag-and-drop or paste), and your Claude connectors."
 }

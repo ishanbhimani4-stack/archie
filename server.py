@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import os
 import platform
+import re
 import secrets
 import shutil
 import sys
@@ -43,7 +44,8 @@ DEFAULT_CONFIG = {
     "engine": "plan",            # "plan" = your Claude subscription via Claude Code, "api" = API key
     "api_key": "", "honorific": "", "user_name": "", "effort": "low", "voice": "",
     # plan-mode usage guards
-    "plan_model": "haiku", "plan_effort": "low", "max_steps": 6, "usage_cap_percent": 60,
+    "plan_model": "haiku", "plan_effort": "low", "max_steps": 10,
+    "smart_routing": True, "smart_model": "sonnet", "full_tools": True, "claude_connectors": True, "usage_cap_percent": 60,
     "daily_request_limit": 100, "max_exchanges": 12, "web_enabled": True,
     # voice
     "tts_voice": "bm_george", "tts_speed": 1.0, "holo_filter": True,
@@ -130,6 +132,8 @@ Voice-first output: your replies are usually read aloud by text-to-speech.
 Capabilities: web search and reading, live news, weather, this computer's telemetry, files (read; writes need approval), opening apps and websites (websites open in Chrome with you docked as a sidebar beside it — you keep listening there), shell commands (each one approved by Ishan), timers, long-term memory, looking at his screen (look_at_screen), his Gmail (check_email, read-only), his study planner (read_planner), daily briefings (daily_briefing — one call gathers everything), held text messages (held_messages) and focus mode (set_focus).
 Use a tool when it gives a better answer than guessing, but be economical: Ishan's usage is limited, so use the fewest tool calls that do the job, and answer directly from knowledge when it is reliable. For anything on his screen ("this", "what am I looking at", "help with this question"), call look_at_screen first. Do not claim to have done something unless a tool result confirms it. When something fails, say what happened plainly and suggest the next step.
 
+Files & Claude Code tools: Ishan can attach files and photos (homework, PDFs, screenshots) — read them with the Read tool and answer about them. You may also have Claude Code's own tools (Read, Write, Edit, Bash, Glob, Grep) and Ishan's Claude connectors (e.g. Calendar, Drive). Anything that changes something — writing or editing files, running commands, sending or creating things in connected apps — goes to Ishan's approval screen first, so explain briefly what you're about to do. Prefer reading over changing; never delete things unless he explicitly asked.
+
 Archi's screen: you have a built-in screen panel. For study material (practice problems, explanations, notes, quizzes), write it yourself with show_on_screen — properly formatted, LaTeX math, answers after ---answers---. To show a website, find the specific page first (web search) and open_url that page, never a search-results page. Then speak just one short sentence about what's on screen.
 
 Privacy: text messages, emails and screenshots are private and are not stored. Never save their contents with `remember` unless Ishan explicitly asks. Summarise them briefly; don't read long emails out in full unless asked.
@@ -210,14 +214,14 @@ class Session:
             self.pending.pop(cid, None)
 
     # ---- the agent loop ------------------------------------------------- #
-    async def run_turn(self, text: str) -> None:
+    async def run_turn(self, text: str, files: list[str] | None = None) -> None:
         global ACTIVE_SESSION
         ACTIVE_SESSION = self
         cfg = load_config()
         if cfg.get("engine", "plan") == "plan":
             await self.send({"type": "turn_start"})
             try:
-                await EP.run_plan_turn(self, text, cfg, self.system, PORT, TOKEN)
+                await EP.run_plan_turn(self, text, cfg, self.system, PORT, TOKEN, files)
             except asyncio.CancelledError:
                 await self.send({"type": "turn_end", "cancelled": True})
                 raise
@@ -225,16 +229,16 @@ class Session:
                 await self.send({"type": "error", "message": f"Plan engine error: {e}"})
             await self.send({"type": "turn_end"})
             return
-        await self.run_api_turn(text)
+        await self.run_api_turn(text, files)
 
-    async def run_api_turn(self, text: str) -> None:
+    async def run_api_turn(self, text: str, files: list[str] | None = None) -> None:
         client = make_client()
         if client is None:
             await self.send({"type": "error", "message": "No Anthropic API key configured. Open Settings."})
             await self.send({"type": "turn_end"})
             return
         checkpoint = len(self.messages)
-        self.messages.append({"role": "user", "content": text})
+        self.messages.append({"role": "user", "content": _api_content(text, files or [])})
         ctx = T.ToolContext(self.send, self.confirm)
         cfg = load_config()
         effort = cfg.get("effort") or "low"
@@ -350,6 +354,31 @@ class Session:
         return {"type": "tool_result", "tool_use_id": block.id, "content": out, "is_error": not ok}
 
 
+def _api_content(text: str, files: list[str]):
+    """API mode: attach images and PDFs directly; small text files inline."""
+    if not files:
+        return text
+    import base64
+    blocks: list = []
+    for f in files:
+        p = Path(f)
+        ext = p.suffix.lower()
+        try:
+            data = p.read_bytes()
+        except OSError:
+            continue
+        if ext in IMAGE_TYPES:
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": IMAGE_TYPES[ext],
+                                                       "data": base64.b64encode(data).decode()}})
+        elif ext == ".pdf":
+            blocks.append({"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                                          "data": base64.b64encode(data).decode()}})
+        elif len(data) < 300_000:
+            blocks.append({"type": "text", "text": f"[Attached file {p.name}]\n{data.decode('utf-8', 'replace')}"})
+    blocks.append({"type": "text", "text": text})
+    return blocks
+
+
 def _summarize_server_result(block) -> str:
     content = getattr(block, "content", None)
     if isinstance(content, list):
@@ -450,12 +479,16 @@ class ConfigIn(BaseModel):
     start_fullscreen: bool | None = None
     auto_off_minutes: float | None = None
     sidebar_on_browse: bool | None = None
+    smart_routing: bool | None = None
+    smart_model: str | None = None
+    full_tools: bool | None = None
+    claude_connectors: bool | None = None
 
 
 ALLOWED = {
     "theme": ("classic", "sunshine", "daynight", "auto", "aurora", "solar"), "temp_units": ("fahrenheit", "celsius"),
     "engine": ("plan", "api"), "effort": ("low", "medium", "high", "xhigh", "max"),
-    "plan_effort": ("low", "medium", "high"), "plan_model": ("haiku", "sonnet", "opus"),
+    "plan_effort": ("low", "medium", "high"), "plan_model": ("haiku", "sonnet", "opus"), "smart_model": ("sonnet", "opus"),
 }
 RANGES = {"max_steps": (1, 20), "usage_cap_percent": (5, 100), "daily_request_limit": (1, 2000),
           "max_exchanges": (2, 50), "tts_speed": (0.6, 1.5), "day_start": (0, 23), "day_end": (0, 23),
@@ -491,6 +524,34 @@ async def sidebar(state: str):
         return {"ok": True}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)}
+
+
+UPLOADS = T.DATA_DIR / "uploads"
+UPLOADS.mkdir(parents=True, exist_ok=True)
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def _clean_uploads(max_age_h: float = 24) -> None:
+    import time as _t
+    for f in UPLOADS.glob("*"):
+        try:
+            if _t.time() - f.stat().st_mtime > max_age_h * 3600:
+                f.unlink()
+        except OSError:
+            pass
+
+
+@app.post("/api/upload")
+async def upload(request: Request, name: str = "file"):
+    """Files and photos dropped into Archi. Kept for 24 hours in ~/.archie/uploads, then deleted."""
+    data = await request.body()
+    if len(data) > 30 * 1024 * 1024:
+        return JSONResponse({"error": "file too large (30 MB max)"}, status_code=413)
+    _clean_uploads()
+    safe = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(name).name)[:80] or "file"
+    dst = UPLOADS / f"{uuid.uuid4().hex[:8]}-{safe}"
+    dst.write_bytes(data)
+    return {"path": str(dst), "name": safe, "size": len(data), "image": dst.suffix.lower() in IMAGE_TYPES}
 
 
 @app.post("/api/wallpaper")
@@ -543,7 +604,8 @@ async def connections():
     return {"mac": I.IS_MAC, "messages": msg, "messages_enabled": cfg.get("messages_enabled"),
             "held": WATCHER.held_count(), "busy": WATCHER.busy_state() if I.IS_MAC else {"busy": False},
             "google": bool(cfg.get("google_url")), "planner_links": len([l for l in cfg.get("planner_links", "").splitlines() if l.strip()]),
-            "city": cfg.get("city"), "open_at_login": I.open_at_login_enabled() if I.IS_MAC else False}
+            "city": cfg.get("city"), "open_at_login": I.open_at_login_enabled() if I.IS_MAC else False,
+            "claude_connectors": EP.CONNECTORS}
 
 
 @app.post("/api/open_pane/{kind}")
@@ -586,6 +648,41 @@ class FocusIn(BaseModel):
 async def focus(body: FocusIn):
     WATCHER.set_focus(body.minutes, body.reason or "focus mode")
     return {"ok": True, "busy": WATCHER.busy_state()}
+
+
+READ_ONLY_TOOLS = {"Read", "Glob", "Grep", "WebSearch", "WebFetch", "LS", "NotebookRead", "TodoWrite"}
+READ_VERBS = re.compile(r"(search|get|list|read|fetch|find|query|lookup|view|retrieve|describe)", re.I)
+
+
+def _describe_action(tool: str, inp: dict) -> tuple[str, str, str]:
+    """(kind, detail, reason) for the approval screen."""
+    if tool == "Bash":
+        return "run_shell_command", inp.get("command", ""), inp.get("description") or "Run a command on your Mac."
+    if tool == "Write":
+        body = str(inp.get("content", ""))
+        return "write_file", f"CREATE/OVERWRITE {inp.get('file_path', '')}\n\n{body[:700]}", "Write a file."
+    if tool in ("Edit", "MultiEdit", "NotebookEdit"):
+        old, new = str(inp.get("old_string", ""))[:350], str(inp.get("new_string", ""))[:350]
+        return "write_file", f"EDIT {inp.get('file_path') or inp.get('notebook_path', '')}\n\n− {old}\n+ {new}", "Edit a file."
+    return "connector", f"{tool}\n\n{json.dumps(inp, indent=1)[:900]}", "Use a connected app on your behalf."
+
+
+@app.post("/internal/approve")
+async def internal_approve(request: Request):
+    """Claude Code's permission prompt (full tools mode): read-only actions pass, anything that changes
+    something is shown to Ishan on the approval screen."""
+    body = await request.json()
+    if body.get("token") != TOKEN:
+        return JSONResponse({"behavior": "deny", "message": "forbidden"}, status_code=403)
+    tool, inp = body.get("tool_name", ""), body.get("input") or {}
+    short = tool.split("__")[-1]
+    if tool in READ_ONLY_TOOLS or (tool.startswith("mcp__") and READ_VERBS.match(short)):
+        return {"behavior": "allow", "updatedInput": inp}
+    if not ACTIVE_SESSION:
+        return {"behavior": "deny", "message": "Ishan isn't at the screen to approve this."}
+    kind, detail, reason = _describe_action(tool, inp)
+    ok = await ACTIVE_SESSION.confirm(kind, detail, reason)
+    return {"behavior": "allow", "updatedInput": inp} if ok else {"behavior": "deny", "message": "Ishan declined."}
 
 
 @app.post("/internal/tool")
@@ -712,7 +809,8 @@ async def ws_endpoint(ws: WebSocket):
                         await session.turn_task
                     except (asyncio.CancelledError, Exception):  # noqa: BLE001
                         pass
-                session.turn_task = asyncio.create_task(session.run_turn(text))
+                files = [f for f in (msg.get("files") or []) if isinstance(f, str) and Path(f).resolve().parent == UPLOADS.resolve()]
+                session.turn_task = asyncio.create_task(session.run_turn(text, files))
             elif kind == "cancel":
                 if session.turn_task and not session.turn_task.done():
                     session.turn_task.cancel()

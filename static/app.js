@@ -263,6 +263,10 @@ function setCaption(you, partial) {
    Activity panel
    ====================================================================== */
 const TOOL_LABEL = {
+  Read: ["Reading", i => (i.file_path || "").split("/").pop()], Write: ["Writing file", i => i.file_path],
+  Edit: ["Editing", i => i.file_path], MultiEdit: ["Editing", i => i.file_path], Bash: ["Command", i => i.command],
+  Glob: ["Finding files", i => i.pattern], Grep: ["Searching files", i => i.pattern],
+  show_on_screen: ["Screen", i => i.title], sidebar_mode: ["Sidebar", i => (i.on ? "dock" : "expand")],
   web_search: ["Web search", i => i.query], web_fetch: ["Reading page", i => i.url],
   system_status: ["Diagnostics", () => "Polling system telemetry"], get_datetime: ["Chronometer", () => "Checking the time"],
   open_url: ["Browser", i => i.url], open_application: ["Launching", i => i.name],
@@ -272,7 +276,8 @@ const TOOL_LABEL = {
   set_timer: ["Timer", i => `${i.label || "Timer"} · ${fmtDur(i.seconds || 0)}`],
 };
 const ops = new Map();
-function opDesc(name, input) { const t = TOOL_LABEL[name]; try { return t ? (t[1](input || {}) || "") : JSON.stringify(input); } catch { return ""; } }
+function opDesc(name, input) {
+  if (name && name.startsWith("mcp__")) return name.replace(/^mcp__(claude_ai_)?/, "").replace(/__/g, " · "); const t = TOOL_LABEL[name]; try { return t ? (t[1](input || {}) || "") : JSON.stringify(input); } catch { return ""; } }
 function opStart(id, name, input) {
   const list = $("#activity"); list.querySelector(".empty")?.remove();
   let li = ops.get(id);
@@ -675,6 +680,7 @@ function handle(m) {
     case "screen_glance": flashGlance(); break;
     case "sidebar": break;  // layout follows the window width automatically
     case "screen_url": showScreenUrl(m.url, m.title); break;
+    case "model": $("#model-pill").textContent = `PLAN · ${String(m.name).toUpperCase()}`; break;
     case "screen_doc": showScreenDoc(m.title, m.content); break;
   }
 }
@@ -716,14 +722,18 @@ $("#power-cancel").onclick = () => ($("#power").hidden = true);
 $("#power-ok").onclick = powerOff;
 
 function sendUser(text) {
+  if (!text && !ATT.items.length) return;
   if (SHUTDOWN_RX.test(text) && text.split(/\s+/).length <= 6) { addMsg("user", esc(text), "YOU"); return powerOff(); }
   if (!S.connected) { if (!S.offlineNoted) { sysMsg("Not connected to the core. Retrying…"); S.offlineNoted = true; } return; }
   stopSpeaking(); ttsReset();
   if (S.busy) finalizeAI();
-  addMsg("user", esc(text), "YOU");
+  const files = ATT.items.filter(a => a.path);
+  if (!text) text = files.some(f => f.image) ? "What's in this? Help me with it." : "Take a look at this file and help me with it.";
+  addMsg("user", esc(text) + (files.length ? `<div class="files">📎 ${files.map(f => esc(f.name)).join(", ")}</div>` : ""), "YOU");
   setCaption(text);
   S.aiEl = null; S.aiText = "";
-  wsSend({ type: "user", text });
+  wsSend({ type: "user", text, files: files.map(f => f.path) });
+  clearAttachments();
   setState("thinking");
 }
 function finalizeAI() { if (S.aiEl) S.aiEl.querySelector(".body").classList.remove("cursor"); S.aiEl = null; S.aiText = ""; }
@@ -861,6 +871,12 @@ function openSettings() {
   $("#cfg-cap").value = c.usage_cap_percent ?? 60; $("#cap-val").textContent = $("#cfg-cap").value;
   $("#cfg-daily").value = c.daily_request_limit ?? 100; $("#cfg-exch").value = c.max_exchanges ?? 12;
   $("#cfg-web").checked = c.web_enabled !== false;
+  $("#cfg-smart").checked = c.smart_routing !== false; $("#cfg-smart-model").value = c.smart_model || "sonnet";
+  $("#cfg-full").checked = c.full_tools !== false; $("#cfg-connectors").checked = c.claude_connectors !== false;
+  fetch("/api/connections").then(r => r.json()).then(x => {
+    const l = x.claude_connectors || [];
+    $("#conn-list").textContent = l.length ? `(found: ${l.join(", ")})` : "(none found yet: they appear after Archi's next request, if your Claude account has any)";
+  }).catch(() => {});
   $("#cfg-key").value = ""; $("#cfg-key-hint").textContent = c.key_from_env ? "Using ANTHROPIC_API_KEY from your environment." : c.has_key ? "A key is saved. Leave blank to keep it." : "Get one at console.anthropic.com → API Keys.";
   $("#cfg-effort").value = ["low", "medium", "high"].includes(c.effort) ? c.effort : "low";
   $("#cfg-name").value = c.user_name || ""; $("#cfg-hon").value = c.honorific || "";
@@ -901,6 +917,8 @@ $("#settings-form").onsubmit = async (e) => {
     engine: S.engineSel, plan_model: $("#cfg-plan-model").value, max_steps: +$("#cfg-steps").value || 6,
     usage_cap_percent: +$("#cfg-cap").value, daily_request_limit: +$("#cfg-daily").value || 100,
     max_exchanges: +$("#cfg-exch").value || 12, web_enabled: $("#cfg-web").checked,
+    smart_routing: $("#cfg-smart").checked, smart_model: $("#cfg-smart-model").value,
+    full_tools: $("#cfg-full").checked, claude_connectors: $("#cfg-connectors").checked,
     effort: $("#cfg-effort").value, user_name: $("#cfg-name").value, honorific: $("#cfg-hon").value,
     tts_speed: +$("#cfg-rate").value, holo_filter: $("#cfg-holo").checked, ...voiceFields(),
     theme: $("#cfg-theme").value, day_start: +$("#cfg-day-start").value, day_end: +$("#cfg-day-end").value,
@@ -1075,6 +1093,37 @@ $("#screen-ext").onclick = () => {
   const w = window.open("", "_blank"); if (w) { w.document.title = $("#screen-title").textContent; w.document.body.innerHTML = $("#screen-doc").innerHTML; }
 };
 
+/* ---- attachments: files & photos for Claude ---- */
+const ATT = { items: [] };
+function renderAttachments() {
+  const box = $("#attachments"); box.hidden = !ATT.items.length;
+  box.innerHTML = ATT.items.map((a, i) => `<div class="att ${a.path ? "" : "up"}">${a.preview ? `<img src="${a.preview}" alt="">` : `<div class="ico">${esc((a.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase())}</div>`}<span>${esc(a.name)}</span><button type="button" data-i="${i}" title="Remove">×</button></div>`).join("");
+}
+function clearAttachments() { ATT.items.forEach(a => a.preview && URL.revokeObjectURL(a.preview)); ATT.items = []; renderAttachments(); }
+async function addFiles(list) {
+  for (const f of list) {
+    if (f.size > 30 * 1024 * 1024) { toast(`<b>${esc(f.name)}</b><p>Too large (30 MB max).</p>`); continue; }
+    const item = { name: f.name || "pasted-image.png", preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : "", path: "" };
+    ATT.items.push(item); renderAttachments();
+    try {
+      const r = await (await fetch("/api/upload?name=" + encodeURIComponent(item.name), { method: "POST", body: f })).json();
+      if (r.error) throw new Error(r.error);
+      item.path = r.path; item.image = r.image;
+    } catch (e) { ATT.items = ATT.items.filter(x => x !== item); toast(`<b>Couldn't attach ${esc(item.name)}</b><p>${esc(String(e.message || e))}</p>`); }
+    renderAttachments();
+  }
+  $("#input").focus();
+}
+$("#btn-attach").onclick = () => $("#file-input").click();
+$("#file-input").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
+$("#attachments").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { ATT.items.splice(+b.dataset.i, 1); renderAttachments(); } };
+let dragDepth = 0;
+addEventListener("dragenter", (e) => { if (e.dataTransfer?.types?.includes("Files")) { dragDepth++; $("#dropzone").hidden = false; } });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#dropzone").hidden = true; } });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; $("#dropzone").hidden = true; if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
+addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+
 /* ---- sidebar mode (dock beside Chrome) ---- */
 $("#btn-dock").onclick = async () => {
   const docked = innerWidth < 560;
@@ -1179,7 +1228,7 @@ $("#g-test").onclick = async () => {
 /* ======================================================================
    Controls & hotkeys
    ====================================================================== */
-$("#composer").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value.trim(); if (!v) return; $("#input").value = ""; lastVoice = false; sendUser(v); };
+$("#composer").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value.trim(); if (!v && !ATT.items.length) return; $("#input").value = ""; lastVoice = false; sendUser(v); };
 $("#btn-stop").onclick = cancelTurn;
 $("#btn-mic").onclick = () => (recMode === "ptt" ? rec?.stop() : startPTT());
 $("#btn-voice").onclick = () => { S.voiceOn = !S.voiceOn; store.set("voiceOn", S.voiceOn); $("#btn-voice").classList.toggle("off", !S.voiceOn); if (!S.voiceOn) stopSpeaking(); };

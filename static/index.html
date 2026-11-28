@@ -176,6 +176,7 @@
         <button type="button" data-focus="45">◎ Focus 45 min</button>
       </div>
 
+      <div id="attachments" class="attachments" hidden></div>
       <form id="composer" class="composer" autocomplete="off">
         <button type="button" id="btn-mic" class="mic" title="Push to talk (Ctrl+Space)">
           <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -183,6 +184,10 @@
         <button type="button" id="btn-look" class="mic look" title="Look at my screen (3-second countdown so you can switch windows)">
           <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
+        <button type="button" id="btn-attach" class="mic attach" title="Attach files or photos (or drag them in, or paste a screenshot)">
+          <svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
+        </button>
+        <input type="file" id="file-input" multiple hidden>
         <input id="input" type="text" placeholder="Ask Archi anything…" spellcheck="false">
         <label class="wake" title="Listen continuously for the wake word “Archi”">
           <input type="checkbox" id="wake-toggle"><span>WAKE</span>
@@ -209,6 +214,7 @@
 </div>
 
 <div id="toasts" class="toasts"></div>
+<div id="dropzone" class="dropzone" hidden><div>Drop files or photos for Archi</div></div>
 <div id="look-count" class="look-count" hidden><b>3</b><span>Switch to what you want Archi to see</span></div>
 
 <!-- ================= MODALS ================= -->
@@ -263,6 +269,12 @@
         <label class="field"><span>Refresh conversation after</span><input type="number" id="cfg-exch" min="2" max="50"><small>exchanges (keeps each request small)</small></label>
       </div>
       <label class="check"><input type="checkbox" id="cfg-web"> Allow web search &amp; page reading <small>(uses more usage)</small></label>
+      <div class="sect">Full Claude</div>
+      <label class="check"><input type="checkbox" id="cfg-smart"> Smart model routing: quick chat on the model above; hard questions, files and writing on
+        <select id="cfg-smart-model" class="inline"><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select>
+        <small>(say "think really hard" for Opus)</small></label>
+      <label class="check"><input type="checkbox" id="cfg-full"> Full Claude Code tools: read, create and edit files, run multi-step tasks and code <small>(every change or command asks you first)</small></label>
+      <label class="check"><input type="checkbox" id="cfg-connectors"> Use my Claude connectors <small id="conn-list">(from your Claude account, when Claude Code has them)</small></label>
     </div>
     <div id="api-box">
       <label class="field"><span>Anthropic API key</span>
