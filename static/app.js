@@ -1,4 +1,4 @@
-/* A.R.C.H.I.E. — HUD client (Always Ready, Constantly Helping Ishan, Eventually) */
+/* A.R.C.H.I. — HUD client (Always Ready, Constantly Helping Ishan) */
 (() => {
 "use strict";
 
@@ -31,7 +31,7 @@ const S = {
    Themes: Aurora (night) / Solar (day) / Classic — Auto switches by time
    ====================================================================== */
 function resolveTheme(pref, cfg = {}) {
-  if (!pref || pref === "auto") return "classic";  // 3.0.0's "auto" → back to the original look
+  if (!pref || pref === "auto") return "sunshine";
   if (pref !== "daynight") return pref;
   const h = new Date().getHours(), a = +(cfg.day_start ?? 7), b = +(cfg.day_end ?? 19);
   return (h >= a && h < b) ? "sunshine" : "classic";
@@ -41,7 +41,7 @@ function applyTheme(pref = S.theme) {
   const t = resolveTheme(S.theme, S.config || {});
   if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t;
 }
-applyTheme(store.get("theme", "classic"));
+applyTheme(store.get("theme", "sunshine"));
 setInterval(() => applyTheme(), 60000);
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -162,7 +162,7 @@ async function ensureMicAnalyser() {
    UI state
    ====================================================================== */
 const LABELS = {
-  idle: ["STANDING BY", () => VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archie”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
+  idle: ["STANDING BY", () => VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archi”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
   listening: ["LISTENING", () => "Go ahead."],
   thinking: ["PROCESSING", () => "Working on it…"],
   speaking: ["RESPONDING", () => VP.bargeIn && (lastVoice || S.wake || VP.always) ? "Just start talking to interrupt" : "Press <kbd>Esc</kbd> to interrupt"],
@@ -310,7 +310,7 @@ function pickVoice() {
   return voices[0];
 }
 function speakablize(s) {
-  s = s.replace(/A\.?R\.?C\.?H\.?I\.?E\.?/g, "Archie");
+  s = s.replace(/A\.R\.C\.H\.I\.(E\.)?/g, "Archie").replace(/\bARCHI\b/g, "Archie").replace(/\bArchi\b/g, "Archie");  // pronounce "Archie"
   return s.replace(/`([^`]*)`/g, "$1").replace(/\*\*?|__|#+\s/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "the link on screen").replace(/^\s*[-*•]\s+/gm, "").replace(/\|/g, " ")
     .replace(/\s+/g, " ").trim();
@@ -427,8 +427,8 @@ async function pollVoice() {
 /* ======================================================================
    Speech input (Web Speech API)
    • Push-to-talk (mic button / Ctrl+Space)
-   • Wake word "Archie" — or none at all in Always-listening mode
-   • Follow-up window: after Archie answers a spoken question he keeps
+   • Wake word "Archi" — or none at all in Always-listening mode
+   • Follow-up window: after Archi answers a spoken question he keeps
      listening for a few seconds, so you can just keep talking
    • Barge-in: start talking while he speaks and he stops and listens
      (his own voice coming out of the speakers is filtered out)
@@ -440,7 +440,7 @@ const VP = {
 };
 let rec = null, recActive = false, recMode = null, pttFinal = "", armedUntil = 0, lastVoice = false;
 const WAKE = /\b(?:hey|ok|okay|yo)?[\s,]*\b(archie|archy|archi|archee|harchie|r\.? ?chi)\b[,.!?]?\s*/i;
-const SPOKEN = [];  // recent sentences Archie said (for echo filtering), kept ~25s
+const SPOKEN = [];  // recent sentences Archi said (for echo filtering), kept ~25s
 
 const words = (t) => (t.toLowerCase().match(/[a-z0-9']+/g) || []);
 function noteSpoken(t) { SPOKEN.push({ at: Date.now(), w: new Set(words(t)) }); while (SPOKEN.length && Date.now() - SPOKEN[0].at > 25000) SPOKEN.shift(); }
@@ -513,7 +513,7 @@ function onLoopResult(e) {
     const r = e.results[k], txt = r[0].transcript.trim();
     if (!txt) continue;
     if (isSpeaking()) {
-      // Barge-in: real speech from Ishan (not Archie's own voice) cuts him off.
+      // Barge-in: real speech from Ishan (not Archi's own voice) cuts him off.
       if (!VP.bargeIn || isEcho(txt)) continue;
       if (words(txt).length >= 2 || WAKE.test(txt)) {
         interrupt(); armedUntil = Date.now() + 8000; ensureMicAnalyser();
@@ -552,7 +552,7 @@ function afterReply() {
   // Follow-up window: keep listening briefly after a spoken exchange, no wake word needed.
   if (VP.followUp && lastVoice && !S.poweredOff && SR) {
     armedUntil = Date.now() + VP.followSecs * 1000;
-    setState("listening", "Go ahead, no need to say “Archie”.");
+    setState("listening", "Go ahead, no need to say “Archi”.");
     ensureLoop();
   } else if (!S.busy) setState("idle");
 }
@@ -602,7 +602,7 @@ function handle(m) {
     case "turn_start": setBusy(true); setState("thinking"); break;
     case "thinking": if (S.state !== "speaking") setState("thinking"); break;
     case "text":
-      if (!S.aiEl) S.aiEl = addMsg("ai", "", "A.R.C.H.I.E.");
+      if (!S.aiEl) S.aiEl = addMsg("ai", "", "A.R.C.H.I.");
       S.aiText += m.delta; renderAI(); ttsFeed(m.delta);
       if (S.state === "thinking" && !S.voiceOn) setState("speaking", "Streaming response…");
       break;
@@ -652,7 +652,7 @@ function renderUsage(u) {
   pill.textContent = "PLAN " + parts.join(" · ");
   const worst = Math.max(p5 ?? 0, p7 ?? 0);
   pill.className = "pill " + (worst >= u.cap_percent ? "crit" : worst >= u.cap_percent * 0.8 ? "warn" : "good");
-  pill.title = `Claude plan usage. 5-hour window: ${p5 ?? "?"}%, weekly: ${p7 ?? "?"}%. Requests today: ${u.requests_today} of ${u.daily_limit}. Archie pauses himself at ${u.cap_percent}%.`;
+  pill.title = `Claude plan usage. 5-hour window: ${p5 ?? "?"}%, weekly: ${p7 ?? "?"}%. Requests today: ${u.requests_today} of ${u.daily_limit}. Archi pauses himself at ${u.cap_percent}%.`;
   if (S.config.engine === "api") pill.hidden = true; else pill.hidden = false;
 }
 
@@ -807,7 +807,7 @@ function selectEngine(v) {
 function renderPlanStatus() {
   const a = S.config.plan_auth, el = $("#plan-status");
   if (!a) { el.className = "note"; el.textContent = ""; return; }
-  if (!a.installed) { el.className = "note bad"; el.innerHTML = "Claude Code isn't installed. Quit ARCHIE and run the installer again; it sets this up for you."; }
+  if (!a.installed) { el.className = "note bad"; el.innerHTML = "Claude Code isn't installed. Quit ARCHI and run the installer again; it sets this up for you."; }
   else if (a.loggedIn === false) { el.className = "note bad"; el.innerHTML = "Claude Code isn't signed in. Open Terminal and run <code>claude auth login</code>, then sign in with your Claude account."; }
   else { el.className = "note ok"; el.innerHTML = "Connected to your Claude plan through Claude Code. No API key needed."; }
 }
@@ -824,8 +824,9 @@ function openSettings() {
   $("#cfg-rate").value = c.tts_speed ?? 1.0; $("#rate-val").textContent = (+$("#cfg-rate").value).toFixed(2) + "×";
   $("#cfg-holo").checked = c.holo_filter !== false;
   fillVoices(); renderVoiceStatus(); fillConnections(c); renderVoicePrefs();
-  $("#cfg-theme").value = (!c.theme || c.theme === "auto") ? "classic" : c.theme;
-  $("#cfg-login").checked = !!c.open_at_login; $("#cfg-fullscreen").checked = !!c.start_fullscreen; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
+  $("#cfg-theme").value = (!c.theme || c.theme === "auto") ? "sunshine" : c.theme;
+  $("#cfg-login").checked = !!c.open_at_login; $("#cfg-fullscreen").checked = !!c.start_fullscreen;
+  $("#cfg-autooff").value = c.auto_off_minutes ?? 30; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
   if (!S.update) $("#upd-status").innerHTML = `Version <b>${esc(c.version || "—")}</b>`;
   $("#settings").hidden = false;
 }
@@ -861,7 +862,7 @@ $("#settings-form").onsubmit = async (e) => {
     tts_speed: +$("#cfg-rate").value, holo_filter: $("#cfg-holo").checked, ...voiceFields(),
     theme: $("#cfg-theme").value, day_start: +$("#cfg-day-start").value, day_end: +$("#cfg-day-end").value,
     ...connectionFields(),
-    open_at_login: $("#cfg-login").checked, start_fullscreen: $("#cfg-fullscreen").checked,
+    open_at_login: $("#cfg-login").checked, start_fullscreen: $("#cfg-fullscreen").checked, auto_off_minutes: Math.max(0, +$("#cfg-autooff").value || 0),
   };
   saveVoicePrefs();
   S.rate = body.tts_speed; store.set("rate", S.rate);
@@ -908,7 +909,7 @@ async function applyUpdate() {
       await new Promise(r => setTimeout(r, 1000));
       try { const c = await (await fetch("/api/config", { cache: "no-store" })).json(); if (c.version === target) { location.reload(); return; } } catch {}
     }
-    msg.textContent = "Update installed. Please close this window and open ARCHIE again.";
+    msg.textContent = "Update installed. Please close this window and open ARCHI again.";
   } catch (e) {
     msg.textContent = String(e.message || e) + "  Your current version is unchanged.";
     setTimeout(() => { ov.hidden = true; S.updating = false; }, 4000);
@@ -919,7 +920,7 @@ $("#upd-apply").onclick = applyUpdate;
 $("#update-pill").onclick = () => { openSettings(); setTimeout(() => $("#upd-status").scrollIntoView({ behavior: "smooth", block: "center" }), 100); };
 
 /* ======================================================================
-   A.R.C.H.I.E. 3: messages, focus, screen, connections, quick actions
+   A.R.C.H.I. 3: messages, focus, screen, connections, quick actions
    ====================================================================== */
 function toast(html, cls = "", ms = 9000) {
   const t = document.createElement("div"); t.className = "toast " + cls; t.innerHTML = html;
@@ -932,7 +933,7 @@ function onMessageAlert(m) {
   tone([1046, 1318], 0.12, 0.05);
   if (!m.speak) return;
   const who = m.from + (m.group ? ` in ${m.group}` : "");
-  // Don't talk over Ishan or Archie mid-sentence; wait until quiet.
+  // Don't talk over Ishan or Archi mid-sentence; wait until quiet.
   const speakIt = () => say(m.read_text ? `Message from ${who}: ${m.text.slice(0, 220)}` : `You have a message from ${who}.`, true);
   if (isSpeaking() || S.state === "listening") setTimeout(speakIt, 2500); else speakIt();
 }
@@ -1034,7 +1035,7 @@ async function refreshConnections() {
     setHeld(c.held);
     if (c.busy?.until) setFocusPill(c.busy.until * 1000, c.busy.why);
     const ms = $("#msg-status");
-    const txt = { ok: ["ok", "Connected. Archie is watching for new texts."], no_access: ["bad", "Archie needs Full Disk Access to see your Messages. Open Full Disk Access, click +, and add the ARCHIE app from your Applications folder (if it's not listed, also add Terminal), then restart ARCHIE."],
+    const txt = { ok: ["ok", "Connected. Archi is watching for new texts."], no_access: ["bad", "Archi needs Full Disk Access to see your Messages. Open Full Disk Access, click +, and add the ARCHI app from your Applications folder (if it's not listed, also add Terminal), then restart ARCHI."],
       off: ["", "Off."], unsupported: ["bad", "Messages are only available on a Mac."] }[c.messages] || ["", ""];
     ms.className = "note " + txt[0]; ms.textContent = c.messages_enabled || c.messages !== "ok" ? txt[1] : "Ready. Tick the box above to turn it on.";
   } catch {}
@@ -1044,14 +1045,14 @@ $("#screen-test").onclick = async () => {
   const el = $("#screen-status"); el.className = "note"; el.textContent = "Testing…";
   const r = await (await fetch("/api/screen/test")).json();
   el.className = "note " + (r.screen === "ok" ? "ok" : "bad");
-  el.textContent = r.screen === "ok" ? "Screen access works. If Archie only ever sees your wallpaper, give the ARCHIE app Screen Recording permission and restart it."
-    : r.screen === "unsupported" ? "Screen capture is only available on a Mac." : "Screen access blocked. Open Screen Recording, add the ARCHIE app, then restart ARCHIE.";
+  el.textContent = r.screen === "ok" ? "Screen access works. If Archi only ever sees your wallpaper, give the ARCHI app Screen Recording permission and restart it."
+    : r.screen === "unsupported" ? "Screen capture is only available on a Mac." : "Screen access blocked. Open Screen Recording, add the ARCHI app, then restart ARCHI.";
 };
 document.querySelectorAll("[data-wp]").forEach(b => (b.onclick = async () => {
-  const el = $("#wp-status"); el.className = "note"; el.textContent = "Setting your wallpaper… (if macOS asks to let ARCHIE control System Events, click OK)";
+  const el = $("#wp-status"); el.className = "note"; el.textContent = "Setting your wallpaper… (if macOS asks to let ARCHI control System Events, click OK)";
   const r = await (await fetch("/api/wallpaper", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: b.dataset.wp }) })).json();
   el.className = "note " + (r.ok ? "ok" : "bad");
-  el.textContent = r.ok ? "Done. Archie is now your desktop wallpaper." : `Couldn't set it: ${r.error}`;
+  el.textContent = r.ok ? "Done. Archi is now your desktop wallpaper." : `Couldn't set it: ${r.error}`;
 }));
 $("#g-copy").onclick = async () => {
   const code = await (await fetch("/api/google/script")).text();
@@ -1079,7 +1080,7 @@ $("#btn-reset").onclick = () => { stopSpeaking(); wsSend({ type: "reset" }); log
 $("#wake-toggle").checked = S.wake;
 $("#wake-toggle").onchange = (e) => {
   S.wake = e.target.checked; store.set("wake", S.wake);
-  if (S.wake) { if (!SR) { sysMsg("Wake word needs Chrome or Edge."); e.target.checked = S.wake = false; return; } ensureMicAnalyser(); startWake(); sysMsg("Wake word active: say “Archie, …”."); }
+  if (S.wake) { if (!SR) { sysMsg("Wake word needs Chrome or Edge."); e.target.checked = S.wake = false; return; } ensureMicAnalyser(); startWake(); sysMsg("Wake word active: say “Archi, …”."); }
   else { stopRec(); recMode = null; }
   if (S.state === "idle") setState("idle");
 };
@@ -1101,7 +1102,7 @@ addEventListener("keydown", (e) => {
 const BOOT_LINES = [
   ["Initializing neural interface", "ok"], ["Loading language core · Claude", "ok"], ["Calibrating voice synthesis", "ok"],
   ["Mounting local toolchain · 19 modules", "ok"], ["Linking news & web uplink", "ok"], ["Restoring long-term memory", "ok"],
-  ["Checking on Ishan's messages, discreetly", "ok"], ["Resisting the urge to say \"Eventually\"", "ok"],
+  ["Checking on Ishan's messages, discreetly", "ok"], ["Brewing a fresh pot of competence", "ok"],
   ["Establishing secure local channel · 127.0.0.1", "ok"], ["Running diagnostics", "ok"],
 ];
 async function boot() {
@@ -1123,7 +1124,7 @@ function greeting() {
   const h = new Date().getHours();
   const part = h < 5 ? "You're up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const who = S.config.honorific || S.config.user_name;
-  return `${part}${who ? ", " + who : ""}. Archie here. All systems are online, more or less on time.`;
+  return `${part}${who ? ", " + who : ""}. Archi here. All systems are online, more or less on time.`;
 }
 let launched = false;
 function launch() {

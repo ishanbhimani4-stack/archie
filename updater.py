@@ -1,4 +1,4 @@
-"""One-click updates from ARCHIE's GitHub repository.
+"""One-click updates from ARCHI's GitHub repository.
 
 Checks version.json on GitHub, downloads the latest code, copies it over this
 installed copy, installs any new Python packages, then restarts in place.
@@ -88,7 +88,7 @@ def apply() -> dict:
             _safe_extract(tf, td)
         roots = [p for p in Path(td).iterdir() if p.is_dir()]
         if len(roots) != 1 or not (roots[0] / "server.py").exists() or not (roots[0] / "version.json").exists():
-            raise RuntimeError("downloaded update doesn't look like ARCHIE")
+            raise RuntimeError("downloaded update doesn't look like ARCHI")
         shutil.copytree(roots[0], HERE, dirs_exist_ok=True, copy_function=shutil.copyfile,
                         ignore=shutil.ignore_patterns(".git", ".github", "__pycache__", "*.pyc", ".venv"))
 

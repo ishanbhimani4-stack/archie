@@ -1,14 +1,14 @@
-"""iMessage / SMS watcher for A.R.C.H.I.E. (macOS).
+"""iMessage / SMS watcher for A.R.C.H.I. (macOS).
 
 Privacy design:
   • Reads ~/Library/Messages/chat.db READ-ONLY, only messages that arrive
-    while ARCHIE is running (it starts from "now", never your history).
+    while ARCHI is running (it starts from "now", never your history).
   • Message text lives in memory only. Nothing is written to disk or logged.
   • Messages held for later are wiped once delivered, after `hold_hours`,
-    or when ARCHIE shuts down.
+    or when ARCHI shuts down.
   • Deciding "tell Ishan now or later" happens locally with simple rules,
     using none of your Claude plan. Message text only goes to Claude if you
-    ask ARCHIE about your messages.
+    ask ARCHI about your messages.
 """
 from __future__ import annotations
 

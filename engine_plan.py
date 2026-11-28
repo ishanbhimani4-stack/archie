@@ -4,7 +4,7 @@ against your Claude Pro/Max subscription instead of an API key.
 Usage guards (all configurable in Settings):
   • lightweight model by default (Haiku), low effort
   • a cap on tool steps per request
-  • ARCHIE refuses new requests once your plan's 5-hour or 7-day usage
+  • ARCHI refuses new requests once your plan's 5-hour or 7-day usage
     reaches a set percentage, reported live by Claude Code
   • a daily request limit
   • conversations auto-refresh after N exchanges or 20 idle minutes, so old
@@ -139,8 +139,8 @@ def guard(cfg: dict) -> str | None:
 def _mcp_config(port: int, token: str) -> str:
     return json.dumps({"mcpServers": {"archie": {
         "type": "stdio", "command": sys.executable, "args": [str(HERE / "mcp_tools.py")],
-        "env": {"ARCHIE_URL": f"http://127.0.0.1:{port}", "ARCHIE_TOKEN": token,
-                "ARCHIE_HOME": str(T.DATA_DIR), "PYTHONPATH": str(HERE)},
+        "env": {"ARCHI_URL": f"http://127.0.0.1:{port}", "ARCHI_TOKEN": token,
+                "ARCHI_HOME": str(T.DATA_DIR), "PYTHONPATH": str(HERE)},
     }}})
 
 
@@ -164,7 +164,7 @@ async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port:
     exe = find_claude()
     if not exe:
         await send({"type": "error", "message":
-                    "Claude Code isn't installed on this computer. Quit ARCHIE and run the installer again; it will offer to install it."})
+                    "Claude Code isn't installed on this computer. Quit ARCHI and run the installer again; it will offer to install it."})
         return
 
     refusal = guard(cfg)

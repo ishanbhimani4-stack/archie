@@ -93,7 +93,8 @@ class NeuralVoice:
 
 
 def _prep(text: str) -> str:
-    text = re.sub(r"A\.?R\.?C\.?H\.?I\.?E\.?", "Archie", text)
+    text = re.sub(r"A\.R\.C\.H\.I\.(E\.)?", "Archie", text)
+    text = re.sub(r"\bARCHI\b|\bArchi\b", "Archie", text)  # pronounce "Archie"
     text = text.replace("&", " and ").replace("%", " percent")
     return text.strip()[:1200] or "."
 

@@ -1,7 +1,7 @@
-"""MCP relay exposing A.R.C.H.I.E.'s tools to Claude Code (plan mode).
+"""MCP relay exposing A.R.C.H.I.'s tools to Claude Code (plan mode).
 
 Claude Code launches this for each request. Every tool call is forwarded to the
-running ARCHIE server, which executes it with full context (approvals, message
+running ARCHI server, which executes it with full context (approvals, message
 watcher, focus mode, HUD events) and returns text or a screenshot.
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ from mcp.server.stdio import stdio_server
 
 import tools as T
 
-URL = os.environ.get("ARCHIE_URL", "http://127.0.0.1:7777")
-TOKEN = os.environ.get("ARCHIE_TOKEN", "")
+URL = os.environ.get("ARCHI_URL", "http://127.0.0.1:7777")
+TOKEN = os.environ.get("ARCHI_TOKEN", "")
 
 server = Server("archie")
 
@@ -42,7 +42,7 @@ async def call_tool(name: str, arguments: dict) -> list:
     try:
         res = await asyncio.to_thread(_post, "/internal/tool", {"name": name, "args": arguments or {}}, 330)
     except Exception as e:  # noqa: BLE001
-        return [types.TextContent(type="text", text=f"ERROR: couldn't reach ARCHIE ({e})")]
+        return [types.TextContent(type="text", text=f"ERROR: couldn't reach ARCHI ({e})")]
     out: list = []
     if res.get("text"):
         out.append(types.TextContent(type="text", text=res["text"]))

@@ -1,4 +1,4 @@
-"""Local tools A.R.C.H.I.E. can use on your computer.
+"""Local tools A.R.C.H.I. can use on your computer.
 
 Each tool is a JSON schema the model sees plus an async handler. Handlers that
 can change things on your machine (shell commands) ask you to approve first.
@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable
 import psutil
 
 def _data_dir() -> Path:
-    env = os.environ.get("ARCHIE_HOME") or os.environ.get("JARVIS_HOME")
+    env = os.environ.get("ARCHI_HOME") or os.environ.get("JARVIS_HOME")
     if env:
         return Path(env)
     new, old = Path.home() / ".archie", Path.home() / ".jarvis"
@@ -316,7 +316,7 @@ async def t_set_timer(args: dict, ctx: ToolContext) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# A.R.C.H.I.E. 3 — world, screen, Google, messages
+# A.R.C.H.I. 3 — world, screen, Google, messages
 # --------------------------------------------------------------------------- #
 RUNTIME: dict = {}   # set by server.py: {"config": callable, "watcher": MessageWatcher}
 

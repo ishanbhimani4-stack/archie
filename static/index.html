@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ishan's A.R.C.H.I.E.</title>
+<title>Ishan's A.R.C.H.I.</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%2322e6ff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%2322e6ff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,12 +25,12 @@
         <circle cx="100" cy="100" r="74" class="br2"/>
         <circle cx="100" cy="100" r="58" class="br3"/>
       </svg>
-      <div class="boot-title">A.R.C.H.I.E.</div>
+      <div class="boot-title">A.R.C.H.I.</div>
     </div>
     <div class="boot-credit">
       <span class="bc-owner">ISHAN'S</span>
-      <span class="bc-name">A.R.C.H.I.E.</span>
-      <span class="bc-acro">Always Ready, Constantly Helping Ishan, <i>Eventually</i></span>
+      <span class="bc-name">A.R.C.H.I.</span>
+      <span class="bc-acro">Always Ready, Constantly Helping Ishan <i>(eventually)</i></span>
       <span class="bc-by">created by <b>Ishan Bhimani</b></span>
     </div>
     <pre id="boot-log"></pre>
@@ -45,7 +45,7 @@
     <div class="brand">
       <span class="brand-mark"></span>
       <span class="brand-owner">ISHAN'S</span>
-      <span class="brand-name">A.R.C.H.I.E.</span>
+      <span class="brand-name">A.R.C.H.I.</span>
       <span class="brand-ver">v3</span>
     </div>
     <div class="top-center">
@@ -56,7 +56,7 @@
       <span id="voice-pill" class="pill dim" title="Voice engine">VOICE —</span>
       <button id="focus-pill" class="pill focus" title="Focus mode: non-urgent messages are held. Click to end." hidden>◎ FOCUS</button>
       <button id="held-pill" class="pill held" title="Messages held while you were busy. Click to hear them." hidden>✉ 0 HELD</button>
-      <button id="update-pill" class="pill update" title="A new version of A.R.C.H.I.E. is available" hidden>⬆ UPDATE</button>
+      <button id="update-pill" class="pill update" title="A new version of A.R.C.H.I. is available" hidden>⬆ UPDATE</button>
     </div>
     <div class="top-right">
       <div class="clock"><span id="clock-time">--:--:--</span><span id="clock-date">—</span></div>
@@ -66,7 +66,7 @@
       <button id="btn-reset" class="icon-btn" title="New conversation">
         <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>
       </button>
-      <button id="btn-power" class="icon-btn power" title="Shut down A.R.C.H.I.E.">
+      <button id="btn-power" class="icon-btn power" title="Shut down A.R.C.H.I.">
         <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
       </button>
       <button id="btn-settings" class="icon-btn" title="Settings">
@@ -140,7 +140,7 @@
         <div class="core" id="core"></div>
         <div class="reactor-label">
           <div id="state-label">STANDING BY</div>
-          <div id="state-sub">Say “Archie” or press <kbd>Ctrl</kbd> + <kbd>Space</kbd></div>
+          <div id="state-sub">Say “Archi” or press <kbd>Ctrl</kbd> + <kbd>Space</kbd></div>
         </div>
       </div>
 
@@ -162,8 +162,8 @@
         <button type="button" id="btn-look" class="mic look" title="Look at my screen (3-second countdown so you can switch windows)">
           <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
-        <input id="input" type="text" placeholder="Ask Archie anything…" spellcheck="false">
-        <label class="wake" title="Listen continuously for the wake word “Archie”">
+        <input id="input" type="text" placeholder="Ask Archi anything…" spellcheck="false">
+        <label class="wake" title="Listen continuously for the wake word “Archi”">
           <input type="checkbox" id="wake-toggle"><span>WAKE</span>
         </label>
         <button type="submit" id="btn-send" class="send" title="Send (Enter)">
@@ -188,7 +188,7 @@
 </div>
 
 <div id="toasts" class="toasts"></div>
-<div id="look-count" class="look-count" hidden><b>3</b><span>Switch to what you want Archie to see</span></div>
+<div id="look-count" class="look-count" hidden><b>3</b><span>Switch to what you want Archi to see</span></div>
 
 <!-- ================= MODALS ================= -->
 <div id="confirm" class="modal" hidden>
@@ -233,7 +233,7 @@
           <input type="number" id="cfg-steps" min="1" max="20"><small>Caps tool use (searches, commands) per request.</small>
         </label>
       </div>
-      <label class="field"><span>Usage guard: pause Archie at <b id="cap-val">60</b>% of my plan limit</span>
+      <label class="field"><span>Usage guard: pause Archi at <b id="cap-val">60</b>% of my plan limit</span>
         <input type="range" id="cfg-cap" min="10" max="100" step="5">
         <small>Applies to both your 5-hour and weekly Claude limits, so you always keep room for your normal Claude use.</small>
       </label>
@@ -283,9 +283,10 @@
     </div>
 
     <div class="sect">Startup &amp; desktop</div>
-    <label class="check"><input type="checkbox" id="cfg-login"> Open Archie automatically when I log in to my Mac</label>
+    <label class="check"><input type="checkbox" id="cfg-login"> Open Archi automatically when I log in to my Mac</label>
     <label class="check"><input type="checkbox" id="cfg-fullscreen"> Open full-screen, as my home screen <small>(swipe with three fingers to get to other apps)</small></label>
-    <div class="status-row"><p id="wp-status" class="note">Make Archie your desktop wallpaper:</p>
+    <label class="check">After I close his window, keep Archi running for <input type="number" id="cfg-autooff" min="0" max="1440" class="tiny"> minutes <small>(so a Chrome restart doesn't shut him down; 0 = until I press power)</small></label>
+    <div class="status-row"><p id="wp-status" class="note">Make Archi your desktop wallpaper:</p>
       <div class="upd-btns"><button type="button" class="hud-btn ghost sm" data-wp="classic">CLASSIC WALLPAPER</button><button type="button" class="hud-btn ghost sm" data-wp="sunshine">SUNSHINE WALLPAPER</button></div></div>
 
     <div class="sect">Voice</div>
@@ -300,9 +301,9 @@
     </div>
 
     <div class="sect">Conversation</div>
-    <label class="check"><input type="checkbox" id="vp-barge"> Interrupt Archie by talking <small>(he stops the moment you speak; headphones make this even more reliable)</small></label>
-    <label class="check"><input type="checkbox" id="vp-follow"> Keep listening for <input type="number" id="vp-secs" min="3" max="30" class="tiny"> seconds after he answers <small>(follow up without saying "Archie")</small></label>
-    <label class="check"><input type="checkbox" id="vp-always"> Always listening, no wake word at all <small>(anything said nearby is sent to Archie and counts toward your plan)</small></label>
+    <label class="check"><input type="checkbox" id="vp-barge"> Interrupt Archi by talking <small>(he stops the moment you speak; headphones make this even more reliable)</small></label>
+    <label class="check"><input type="checkbox" id="vp-follow"> Keep listening for <input type="number" id="vp-secs" min="3" max="30" class="tiny"> seconds after he answers <small>(follow up without saying "Archi")</small></label>
+    <label class="check"><input type="checkbox" id="vp-always"> Always listening, no wake word at all <small>(anything said nearby is sent to Archi and counts toward your plan)</small></label>
 
     </div>
 
@@ -320,7 +321,7 @@
 
     <div class="tab" data-tab="conn" hidden>
     <div class="sect">Text messages</div>
-    <p class="note">Archie reads <b>new</b> texts in memory only. Nothing is saved, and held messages are wiped once delivered or when he shuts down. Deciding "tell Ishan now or later" happens on your Mac and uses none of your Claude plan.</p>
+    <p class="note">Archi reads <b>new</b> texts in memory only. Nothing is saved, and held messages are wiped once delivered or when he shuts down. Deciding "tell Ishan now or later" happens on your Mac and uses none of your Claude plan.</p>
     <label class="check"><input type="checkbox" id="cfg-msg"> Announce my text messages</label>
     <div class="status-row"><p id="msg-status" class="note"></p><button type="button" class="hud-btn ghost sm" data-pane="full_disk">OPEN FULL DISK ACCESS</button></div>
     <div class="row2">
@@ -333,7 +334,7 @@
     <label class="check"><input type="checkbox" id="cfg-readaloud"> Read the message text aloud <small>(off = just say who it's from)</small></label>
 
     <div class="sect">Screen</div>
-    <p class="note">Say "Archie, what am I looking at?" or press the eye button. A screenshot is taken only when you ask, sent to Claude, and deleted immediately.</p>
+    <p class="note">Say "Archi, what am I looking at?" or press the eye button. A screenshot is taken only when you ask, sent to Claude, and deleted immediately.</p>
     <div class="status-row"><p id="screen-status" class="note"></p>
       <div class="upd-btns"><button type="button" class="hud-btn ghost sm" data-pane="screen">OPEN SCREEN RECORDING</button><button type="button" id="screen-test" class="hud-btn ghost sm">TEST</button></div></div>
 
@@ -360,7 +361,7 @@
       <label class="field"><span>Units</span><select id="cfg-units"><option value="fahrenheit">°F</option><option value="celsius">°C</option></select></label>
       <label class="field"><span>News region</span><select id="cfg-region"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="IN">India</option><option value="CA">Canada</option><option value="AU">Australia</option></select></label>
     </div>
-    <label class="check"><input type="checkbox" id="cfg-morning"> Morning briefing the first time I open Archie each morning <small>(one request)</small></label>
+    <label class="check"><input type="checkbox" id="cfg-morning"> Morning briefing the first time I open Archi each morning <small>(one request)</small></label>
     </div>
 
     <div class="modal-actions">
@@ -373,7 +374,7 @@
 <div id="power" class="modal" hidden>
   <div class="modal-card">
     <div class="modal-head">SHUT DOWN</div>
-    <p class="modal-reason">Power down A.R.C.H.I.E. completely? Any running request stops, and nothing uses your Claude plan until you open it again.</p>
+    <p class="modal-reason">Power down A.R.C.H.I. completely? Any running request stops, and nothing uses your Claude plan until you open it again.</p>
     <div class="modal-actions">
       <button id="power-cancel" class="hud-btn ghost">CANCEL</button>
       <button id="power-ok" class="hud-btn danger">SHUT DOWN</button>
@@ -384,7 +385,7 @@
 <div id="updating" hidden>
   <div class="off-inner">
     <svg viewBox="0 0 200 200" class="upd-ring"><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="62" class="r2"/></svg>
-    <div class="upd-title">UPDATING A.R.C.H.I.E.</div>
+    <div class="upd-title">UPDATING A.R.C.H.I.</div>
     <p id="upd-msg">Downloading the latest version…</p>
   </div>
 </div>
@@ -392,8 +393,8 @@
 <div id="offline" hidden>
   <div class="off-inner">
     <svg viewBox="0 0 24 24" class="off-icon"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
-    <div class="off-title">A.R.C.H.I.E. OFFLINE</div>
-    <p>All systems powered down. You can close this window.<br>Open the <b>ARCHIE</b> app whenever you need me again.</p>
+    <div class="off-title">A.R.C.H.I. OFFLINE</div>
+    <p>All systems powered down. You can close this window.<br>Open the <b>ARCHI</b> app whenever you need me again.</p>
   </div>
 </div>
 

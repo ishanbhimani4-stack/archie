@@ -1,12 +1,12 @@
 /**
- * A.R.C.H.I.E. Google bridge: a private, READ-ONLY link between ARCHIE on
+ * A.R.C.H.I. Google bridge: a private, READ-ONLY link between ARCHI on
  * your Mac and your own Gmail / Google Sheets / Google Docs.
  *
  * It runs inside YOUR Google account. It only answers requests that carry
  * the secret key below, it never changes, sends or deletes anything, and it
  * doesn't store what it reads.
  *
- * Setup: Settings → Connections → Google in ARCHIE walks you through it.
+ * Setup: Settings → Connections → Google in ARCHI walks you through it.
  */
 const TOKEN = 'PASTE_TOKEN_HERE';
 

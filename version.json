@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Classic colours restored + new Sunshine theme. Open Archie at login (optionally full-screen), ARCHIE desktop wallpapers, smarter app opening (\"open Chrome\", \"open VS Code\"), and a fix for the \"not responding\" message."
+  "notes": "Archie is now A.R.C.H.I. Sunshine is the default look with a matching Dock icon, Archi keeps running for 30 minutes after his window closes (so restarting Chrome doesn't shut him down), and the app no longer shows \"not responding\"."
 }

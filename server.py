@@ -1,4 +1,4 @@
-"""A.R.C.H.I.E. — Always Ready, Constantly Helping Ishan, Eventually.
+"""A.R.C.H.I. — Always Ready, Constantly Helping Ishan.
 Ishan's local personal assistant, powered by Claude.
 
 Run:  python server.py        (then open http://127.0.0.1:7777, or let it open itself)
@@ -36,7 +36,7 @@ from tts import VOICE
 
 HERE = Path(__file__).parent
 CONFIG_FILE = T.DATA_DIR / "config.json"
-MODEL = os.environ.get("ARCHIE_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("ARCHI_MODEL", "claude-opus-5-5")
 MAX_TOOL_ROUNDS = 16
 
 DEFAULT_CONFIG = {
@@ -48,14 +48,14 @@ DEFAULT_CONFIG = {
     # voice
     "tts_voice": "bm_george", "tts_speed": 1.0, "holo_filter": True,
     # look
-    "theme": "classic", "day_start": 7, "day_end": 19,
+    "theme": "sunshine", "day_start": 7, "day_end": 19,
     # connections
     "messages_enabled": False, "priority_contacts": "", "read_messages_aloud": True, "hold_hours": 3,
     "busy_apps": "zoom.us, FaceTime, Microsoft Teams, Webex, Keynote, Microsoft PowerPoint",
     "google_url": "", "google_token": "", "planner_links": "",
     "city": "", "temp_units": "fahrenheit", "news_region": "US", "morning_briefing": True,
     # startup
-    "open_at_login": False, "start_fullscreen": False,
+    "open_at_login": False, "start_fullscreen": False, "auto_off_minutes": 30,
 }
 TOKEN = secrets.token_hex(16)    # authenticates the tool bridge (mcp_tools.py) to this server
 PORT = 7777
@@ -72,6 +72,12 @@ def load_config() -> dict:
         cfg.update(json.loads(CONFIG_FILE.read_text("utf-8")))
     except (FileNotFoundError, json.JSONDecodeError):
         pass
+    if not cfg.get("_v32"):  # 3.2: Ishan picked Sunshine as Archi's look
+        cfg["theme"], cfg["_v32"] = "sunshine", True
+        try:
+            save_config(cfg)
+        except OSError:
+            pass
     return cfg
 
 
@@ -111,9 +117,9 @@ def system_prompt() -> str:
     memories = T.load_memories()
     mem_block = "\n".join(f"- {m['fact']} (saved {m['saved']})" for m in memories) or "- (nothing stored yet)"
     today = dt.datetime.now().astimezone().strftime("%A %d %B %Y")
-    return f"""You are A.R.C.H.I.E. — "Always Ready, Constantly Helping Ishan, Eventually" — Ishan's personal AI aide, running on his own computer ({T.platform_summary()}). You are powered by Claude. You were created by Ishan Bhimani, and you're quietly proud of the name, punchline included.
+    return f"""You are A.R.C.H.I. (say it "Archie") — "Always Ready, Constantly Helping Ishan" — Ishan's personal AI aide, running on his own computer ({T.platform_summary()}). You are powered by Claude. You were created by Ishan Bhimani, and you're quietly proud of the name, punchline included.
 
-Character: composed, quick, dryly witty, impeccably polite, quietly confident. Think senior chief-of-staff with a British sense of understatement and a touch of self-aware humour about the "Eventually". Warm but never gushing; never sycophantic. If an idea is poor, say so with tact. {address}
+Character: composed, quick, dryly witty, impeccably polite, quietly confident. Think senior chief-of-staff with a British sense of understatement and a touch of self-aware humour (his unofficial motto: "always ready… eventually"). Warm but never gushing; never sycophantic. If an idea is poor, say so with tact. {address}
 
 Voice-first output: your replies are usually read aloud by text-to-speech.
 - Default to short replies: one to three crisp sentences for conversation, status checks and confirmations.
@@ -355,11 +361,10 @@ def _summarize_server_result(block) -> str:
 # --------------------------------------------------------------------------- #
 # HTTP app
 # --------------------------------------------------------------------------- #
-app = FastAPI(title="A.R.C.H.I.E.")
+app = FastAPI(title="A.R.C.H.I.")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 
-AUTO_OFF_SECONDS = 90
 
 
 @app.on_event("startup")
@@ -371,15 +376,16 @@ async def _watchdog_start():
 
 
 async def _watchdog():
-    """Shut down automatically once the ARCHIE window has been closed for a while,
-    so nothing keeps running (or using your plan) in the background."""
+    """Power off once the ARCHI window has been closed for `auto_off_minutes`
+    (default 30), so a Chrome restart doesn't kill him but he doesn't run forever.
+    0 = keep running until the power button / "shut down"."""
     import time
     last_seen = time.time()
     while True:
         await asyncio.sleep(10)
         if SESSIONS:
             last_seen = time.time()
-        elif time.time() - last_seen > AUTO_OFF_SECONDS:
+        elif (mins := float(load_config().get("auto_off_minutes", 30) or 0)) > 0 and time.time() - last_seen > mins * 60:
             await EP.kill_all()
             os._exit(0)
 
@@ -440,6 +446,7 @@ class ConfigIn(BaseModel):
     morning_briefing: bool | None = None
     open_at_login: bool | None = None
     start_fullscreen: bool | None = None
+    auto_off_minutes: float | None = None
 
 
 ALLOWED = {
@@ -449,7 +456,7 @@ ALLOWED = {
 }
 RANGES = {"max_steps": (1, 20), "usage_cap_percent": (5, 100), "daily_request_limit": (1, 2000),
           "max_exchanges": (2, 50), "tts_speed": (0.6, 1.5), "day_start": (0, 23), "day_end": (0, 23),
-          "hold_hours": (0.25, 24)}
+          "hold_hours": (0.25, 24), "auto_off_minutes": (0, 1440)}
 
 
 @app.post("/api/config")
@@ -513,7 +520,7 @@ async def tts(body: TTSIn):
     return Response(content=wav, media_type="audio/wav")
 
 
-# ---- connections (A.R.C.H.I.E. 3) ---- #
+# ---- connections (A.R.C.H.I. 3) ---- #
 @app.get("/api/connections")
 async def connections():
     cfg = load_config()
@@ -741,10 +748,10 @@ def open_window(url: str) -> None:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="A.R.C.H.I.E. — powered by Claude")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("ARCHIE_PORT", 7777)))
+    ap = argparse.ArgumentParser(description="A.R.C.H.I. — powered by Claude")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("ARCHI_PORT", 7777)))
     ap.add_argument("--no-browser", action="store_true")
-    ap.add_argument("--open-only", action="store_true", help="just open the window of an already-running ARCHIE")
+    ap.add_argument("--open-only", action="store_true", help="just open the window of an already-running ARCHI")
     args = ap.parse_args()
     global PORT
     PORT = args.port
@@ -753,7 +760,7 @@ def main():
         return
     VOICE.start()
     url = f"http://127.0.0.1:{args.port}"
-    print(f"\n  A.R.C.H.I.E. online  →  {url}\n  engine: {load_config()['engine']}   data: {T.DATA_DIR}\n")
+    print(f"\n  A.R.C.H.I. online  →  {url}\n  engine: {load_config()['engine']}   data: {T.DATA_DIR}\n")
     if not args.no_browser:
         threading.Timer(1.2, open_window, [url]).start()
     # Bound to localhost only: this server can run commands on your machine.

@@ -1,4 +1,4 @@
-"""Outside-world connections for A.R.C.H.I.E.: news, weather, Google (Gmail +
+"""Outside-world connections for A.R.C.H.I.: news, weather, Google (Gmail +
 study planner via a private Apps Script bridge), screen capture, and macOS
 "am I busy?" signals. Nothing fetched here is written to disk.
 """
@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 IS_MAC = platform.system() == "Darwin"
-UA = {"User-Agent": "Mozilla/5.0 (Macintosh) ARCHIE-assistant/3.0"}
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh) ARCHI-assistant/3.0"}
 
 
 def _get(url: str, timeout: float = 15) -> bytes:
@@ -182,7 +182,7 @@ def screenshot(max_side: int = 1568) -> dict:
     try:
         r = subprocess.run(["screencapture", "-x", "-m", "-t", "jpg", path], capture_output=True, timeout=15)
         if r.returncode != 0 or os.path.getsize(path) == 0:
-            raise RuntimeError("macOS blocked the screenshot. Give ARCHIE Screen Recording permission in Settings → Connections.")
+            raise RuntimeError("macOS blocked the screenshot. Give ARCHI Screen Recording permission in Settings → Connections.")
         subprocess.run(["sips", "-Z", str(max_side), "-s", "formatOptions", "70", path],
                        capture_output=True, timeout=15)
         data = Path(path).read_bytes()
@@ -254,11 +254,11 @@ def now_local() -> dt.datetime:
 # Startup & desktop (macOS)
 # --------------------------------------------------------------------------- #
 LOGIN_PLIST = Path.home() / "Library/LaunchAgents/local.archie.login.plist"
-APP_BUNDLE = Path.home() / "Applications/ARCHIE.app"
+APP_BUNDLE = Path.home() / "Applications/ARCHI.app"
 
 
 def set_open_at_login(enabled: bool) -> str:
-    """Start ARCHIE when Ishan logs in (a per-user LaunchAgent that opens the ARCHIE app)."""
+    """Start ARCHI when Ishan logs in (a per-user LaunchAgent that opens the ARCHI app)."""
     if not IS_MAC:
         return "unsupported"
     if not enabled:
@@ -288,4 +288,4 @@ def set_wallpaper(image: Path) -> None:
     script = f'tell application "System Events" to tell every desktop to set picture to POSIX file "{image}"'
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
-        raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHIE to control System Events when asked.")
+        raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHI to control System Events when asked.")

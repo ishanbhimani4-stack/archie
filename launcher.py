@@ -1,6 +1,6 @@
-"""Started by the ARCHIE app (via launch.sh).
+"""Started by the ARCHI app (via launch.sh).
 
-If ARCHIE is already running, just open its window. Otherwise start the server
+If ARCHI is already running, just open its window. Otherwise start the server
 in the background, fully detached, and exit at once, so the app icon never
 hangs around as a "not responding" process.
 """
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
-PORT = int(os.environ.get("ARCHIE_PORT", 7777))
+PORT = int(os.environ.get("ARCHI_PORT", 7777))
 
 
 def running() -> bool:
@@ -30,7 +30,7 @@ def main() -> None:
         subprocess.Popen([sys.executable, server, "--open-only", "--port", str(PORT)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return
-    data = Path(os.environ.get("ARCHIE_HOME") or Path.home() / ".archie")
+    data = Path(os.environ.get("ARCHI_HOME") or Path.home() / ".archie")
     if not data.exists() and (Path.home() / ".jarvis").exists():
         data = Path.home() / ".jarvis"  # server.py migrates it on first run
     data.mkdir(parents=True, exist_ok=True)

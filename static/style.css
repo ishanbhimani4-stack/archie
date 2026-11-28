@@ -411,7 +411,7 @@ body.s-speaking .core { animation: none; }
 #upd-msg { color: var(--dim); }
 
 /* =====================================================================
-   A.R.C.H.I.E. 3 — themes (Aurora night / Solar day / Classic)
+   A.R.C.H.I. 3 — themes (Aurora night / Solar day / Classic)
    ===================================================================== */
 :root[data-theme="aurora"] {
   --accent: #22e6ff; --accent-rgb: 34, 230, 255;
