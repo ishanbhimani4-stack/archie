@@ -1141,7 +1141,7 @@ function launch() {
   tone([440, 660, 990], 0.18, 0.04);
   connect(); setState("idle"); tickClock(); setInterval(tickClock, 1000); pollStatus(); setInterval(pollStatus, 2000);
   if (synth) synth.getVoices();
-  ctx(); pollVoice(); setTimeout(() => checkUpdates(false), 4000);
+  ctx(); pollVoice(); setTimeout(() => checkUpdates(false), 4000); setInterval(() => checkUpdates(false), 30 * 60 * 1000);
   applyTheme(S.config.theme || S.theme); refreshConnections(); setInterval(refreshConnections, 20000);
   setTimeout(() => {
     if (!S.config.ready) {
