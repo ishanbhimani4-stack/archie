@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -126,10 +127,65 @@ async def t_get_datetime(args: dict, ctx: ToolContext) -> str:
     return now.strftime("%A %d %B %Y, %H:%M:%S %Z (UTC%z)")
 
 
+# Friendly names → real macOS app names
+APP_ALIASES = {
+    "chrome": "Google Chrome", "google chrome": "Google Chrome", "google": "Google Chrome", "browser": "Google Chrome",
+    "vscode": "Visual Studio Code", "vs code": "Visual Studio Code", "code": "Visual Studio Code",
+    "word": "Microsoft Word", "excel": "Microsoft Excel", "powerpoint": "Microsoft PowerPoint",
+    "teams": "Microsoft Teams", "outlook": "Microsoft Outlook", "onenote": "Microsoft OneNote",
+    "zoom": "zoom.us", "settings": "System Settings", "system preferences": "System Settings",
+    "imessage": "Messages", "texts": "Messages", "app store": "App Store", "activity monitor": "Activity Monitor",
+    "files": "Finder", "docs": "Google Docs", "keynote": "Keynote", "pages": "Pages", "numbers": "Numbers",
+}
+
+
+def _mac_apps() -> dict[str, str]:
+    roots = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
+             str(Path.home() / "Applications"), "/System/Library/CoreServices/Applications",
+             "/System/Library/CoreServices", "/Applications/Setapp"]
+    apps: dict[str, str] = {}
+    for root in roots:
+        for p in Path(root).glob("*.app"):
+            apps.setdefault(p.stem, str(p))
+        for p in Path(root).glob("*/*.app"):  # e.g. /Applications/Microsoft Office/…
+            apps.setdefault(p.stem, str(p))
+    return apps
+
+
+def resolve_app(name: str) -> tuple[str | None, list[str]]:
+    """Match a spoken app name to an installed app. Returns (path, suggestions)."""
+    import difflib
+    apps = _mac_apps()
+    q = name.lower().strip()
+    q = re.sub(r"^(the|my)\s+", "", q)
+    q = re.sub(r"\s+(app|application)$", "", q).strip()
+    q = APP_ALIASES.get(q, q).lower()
+    lower = {k.lower(): k for k in apps}
+    if q in lower:
+        return apps[lower[q]], []
+    starts = [k for k in lower if k.startswith(q)]
+    if len(starts) >= 1:
+        return apps[lower[sorted(starts, key=len)[0]]], []
+    contains = [k for k in lower if q in k]
+    if len(contains) == 1:
+        return apps[lower[contains[0]]], []
+    close = difflib.get_close_matches(q, list(lower), n=3, cutoff=0.72)
+    if close:
+        return apps[lower[close[0]]], []
+    sugg = [lower[k] for k in (contains or difflib.get_close_matches(q, list(lower), n=4, cutoff=0.6))]
+    return None, sugg
+
+
 async def t_open_url(args: dict, ctx: ToolContext) -> str:
     url = args["url"].strip()
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
+    browser = (args.get("browser") or "").strip()
+    if browser and platform.system() == "Darwin":
+        path, _ = await asyncio.to_thread(resolve_app, browser)
+        if path:
+            await asyncio.to_thread(subprocess.run, ["open", "-a", path, url], capture_output=True)
+            return f"Opened {url} in {Path(path).stem}."
     await asyncio.to_thread(webbrowser.open, url)
     return f"Opened {url} in the default browser."
 
@@ -139,9 +195,15 @@ async def t_open_application(args: dict, ctx: ToolContext) -> str:
     system = platform.system()
     try:
         if system == "Darwin":
-            cmd = ["open", "-a", name]
-        elif system == "Windows":
-            # `start` resolves App Paths registrations (chrome, spotify, etc.)
+            path, sugg = await asyncio.to_thread(resolve_app, name)
+            if not path:
+                hint = f" Did you mean: {', '.join(sugg)}?" if sugg else ""
+                return f"ERROR: I couldn't find an app called '{name}' on this Mac.{hint}"
+            r = await asyncio.to_thread(subprocess.run, ["open", "-a", path], capture_output=True, text=True)
+            if r.returncode != 0:
+                return f"ERROR: macOS couldn't open {Path(path).stem}. {r.stderr.strip()}"
+            return f"Opened {Path(path).stem}."
+        if system == "Windows":
             cmd = ["cmd", "/c", "start", "", name]
         else:
             exe = shutil.which(name) or shutil.which(name.lower())
@@ -396,10 +458,12 @@ TOOLS = {t["schema"]["name"]: t for t in [
           "Set include_processes to list the heaviest running processes.",
           {"include_processes": {"type": "boolean"}}, [], t_system_status),
     _tool("get_datetime", "The exact current local date, time and timezone.", {}, [], t_get_datetime),
-    _tool("open_url", "Open a web page in the user's default browser.",
-          {"url": {"type": "string"}}, ["url"], t_open_url),
+    _tool("open_url", "Open a website. Set `browser` (e.g. 'Chrome', 'Safari') to use a specific browser; "
+          "otherwise the default browser is used. For 'search X' requests, open a Google search URL.",
+          {"url": {"type": "string"}, "browser": {"type": "string"}}, ["url"], t_open_url),
     _tool("open_application",
-          "Launch a desktop application by name (e.g. 'Spotify', 'Visual Studio Code', 'Calculator').",
+          "Open any app on Ishan's Mac by name. Loose names are fine ('Chrome', 'VS Code', 'Spotify', "
+          "'settings', 'Word'); it finds the installed app. Use whenever he asks to open or launch an app.",
           {"name": {"type": "string"}}, ["name"], t_open_application),
     _tool("run_shell_command",
           "Run a shell command on the user's computer (bash/zsh on macOS & Linux, PowerShell on Windows), "

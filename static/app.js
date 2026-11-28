@@ -824,7 +824,8 @@ function openSettings() {
   $("#cfg-rate").value = c.tts_speed ?? 1.0; $("#rate-val").textContent = (+$("#cfg-rate").value).toFixed(2) + "×";
   $("#cfg-holo").checked = c.holo_filter !== false;
   fillVoices(); renderVoiceStatus(); fillConnections(c); renderVoicePrefs();
-  $("#cfg-theme").value = (!c.theme || c.theme === "auto") ? "classic" : c.theme; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
+  $("#cfg-theme").value = (!c.theme || c.theme === "auto") ? "classic" : c.theme;
+  $("#cfg-login").checked = !!c.open_at_login; $("#cfg-fullscreen").checked = !!c.start_fullscreen; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
   if (!S.update) $("#upd-status").innerHTML = `Version <b>${esc(c.version || "—")}</b>`;
   $("#settings").hidden = false;
 }
@@ -860,6 +861,7 @@ $("#settings-form").onsubmit = async (e) => {
     tts_speed: +$("#cfg-rate").value, holo_filter: $("#cfg-holo").checked, ...voiceFields(),
     theme: $("#cfg-theme").value, day_start: +$("#cfg-day-start").value, day_end: +$("#cfg-day-end").value,
     ...connectionFields(),
+    open_at_login: $("#cfg-login").checked, start_fullscreen: $("#cfg-fullscreen").checked,
   };
   saveVoicePrefs();
   S.rate = body.tts_speed; store.set("rate", S.rate);
@@ -1045,6 +1047,12 @@ $("#screen-test").onclick = async () => {
   el.textContent = r.screen === "ok" ? "Screen access works. If Archie only ever sees your wallpaper, give the ARCHIE app Screen Recording permission and restart it."
     : r.screen === "unsupported" ? "Screen capture is only available on a Mac." : "Screen access blocked. Open Screen Recording, add the ARCHIE app, then restart ARCHIE.";
 };
+document.querySelectorAll("[data-wp]").forEach(b => (b.onclick = async () => {
+  const el = $("#wp-status"); el.className = "note"; el.textContent = "Setting your wallpaper… (if macOS asks to let ARCHIE control System Events, click OK)";
+  const r = await (await fetch("/api/wallpaper", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: b.dataset.wp }) })).json();
+  el.className = "note " + (r.ok ? "ok" : "bad");
+  el.textContent = r.ok ? "Done. Archie is now your desktop wallpaper." : `Couldn't set it: ${r.error}`;
+}));
 $("#g-copy").onclick = async () => {
   const code = await (await fetch("/api/google/script")).text();
   try { await navigator.clipboard.writeText(code); $("#g-copy").textContent = "COPIED ✓"; }

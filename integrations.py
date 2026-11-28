@@ -248,3 +248,44 @@ def macos_focus_on() -> bool:
 
 def now_local() -> dt.datetime:
     return dt.datetime.now().astimezone()
+
+
+# --------------------------------------------------------------------------- #
+# Startup & desktop (macOS)
+# --------------------------------------------------------------------------- #
+LOGIN_PLIST = Path.home() / "Library/LaunchAgents/local.archie.login.plist"
+APP_BUNDLE = Path.home() / "Applications/ARCHIE.app"
+
+
+def set_open_at_login(enabled: bool) -> str:
+    """Start ARCHIE when Ishan logs in (a per-user LaunchAgent that opens the ARCHIE app)."""
+    if not IS_MAC:
+        return "unsupported"
+    if not enabled:
+        LOGIN_PLIST.unlink(missing_ok=True)
+        return "off"
+    LOGIN_PLIST.parent.mkdir(parents=True, exist_ok=True)
+    LOGIN_PLIST.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.archie.login</string>
+  <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>{APP_BUNDLE}</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+</dict></plist>
+""")
+    return "on"
+
+
+def open_at_login_enabled() -> bool:
+    return LOGIN_PLIST.exists()
+
+
+def set_wallpaper(image: Path) -> None:
+    """Set the desktop picture on every display (macOS asks once to allow controlling System Events)."""
+    if not IS_MAC:
+        raise RuntimeError("wallpaper can only be set on macOS")
+    script = f'tell application "System Events" to tell every desktop to set picture to POSIX file "{image}"'
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHIE to control System Events when asked.")

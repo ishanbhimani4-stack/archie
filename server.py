@@ -54,6 +54,8 @@ DEFAULT_CONFIG = {
     "busy_apps": "zoom.us, FaceTime, Microsoft Teams, Webex, Keynote, Microsoft PowerPoint",
     "google_url": "", "google_token": "", "planner_links": "",
     "city": "", "temp_units": "fahrenheit", "news_region": "US", "morning_briefing": True,
+    # startup
+    "open_at_login": False, "start_fullscreen": False,
 }
 TOKEN = secrets.token_hex(16)    # authenticates the tool bridge (mcp_tools.py) to this server
 PORT = 7777
@@ -436,6 +438,8 @@ class ConfigIn(BaseModel):
     temp_units: str | None = None
     news_region: str | None = None
     morning_briefing: bool | None = None
+    open_at_login: bool | None = None
+    start_fullscreen: bool | None = None
 
 
 ALLOWED = {
@@ -460,8 +464,27 @@ async def set_config(body: ConfigIn):
             lo, hi = RANGES[k]
             v = max(lo, min(hi, v))
         cfg[k] = v.strip() if isinstance(v, str) else v
+        if k == "open_at_login":
+            I.set_open_at_login(bool(v))
     save_config(cfg)
     return {"ok": True}
+
+
+class WallpaperIn(BaseModel):
+    theme: str = "classic"
+
+
+@app.post("/api/wallpaper")
+async def wallpaper(body: WallpaperIn):
+    theme = body.theme if body.theme in ("classic", "sunshine") else "classic"
+    src = HERE / "static" / f"wallpaper-{theme}.jpg"
+    dst = T.DATA_DIR / f"wallpaper-{theme}.jpg"  # a stable copy outside the app folder
+    shutil.copyfile(src, dst)
+    try:
+        await asyncio.to_thread(I.set_wallpaper, dst)
+        return {"ok": True}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
 
 
 @app.get("/api/usage")
@@ -498,7 +521,7 @@ async def connections():
     return {"mac": I.IS_MAC, "messages": msg, "messages_enabled": cfg.get("messages_enabled"),
             "held": WATCHER.held_count(), "busy": WATCHER.busy_state() if I.IS_MAC else {"busy": False},
             "google": bool(cfg.get("google_url")), "planner_links": len([l for l in cfg.get("planner_links", "").splitlines() if l.strip()]),
-            "city": cfg.get("city")}
+            "city": cfg.get("city"), "open_at_login": I.open_at_login_enabled() if I.IS_MAC else False}
 
 
 @app.post("/api/open_pane/{kind}")
@@ -710,7 +733,8 @@ def open_window(url: str) -> None:
                       ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")]
     for exe in candidates:
         if exe and os.path.exists(exe):
-            subprocess.Popen([exe, f"--app={url}", "--window-size=1440,900"],
+            extra = ["--start-fullscreen"] if load_config().get("start_fullscreen") else ["--window-size=1440,900"]
+            subprocess.Popen([exe, f"--app={url}", *extra],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
     webbrowser.open(url)

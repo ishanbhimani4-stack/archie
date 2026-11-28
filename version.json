@@ -1,6 +1,6 @@
 {
-  "version": "3.0.1",
+  "version": "3.1.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Classic colours are back by default, plus a new bright Sunshine theme (Settings \u2192 Voice & Look). Fixes the \"not responding\" message when opening ARCHIE."
+  "notes": "Classic colours restored + new Sunshine theme. Open Archie at login (optionally full-screen), ARCHIE desktop wallpapers, smarter app opening (\"open Chrome\", \"open VS Code\"), and a fix for the \"not responding\" message."
 }
