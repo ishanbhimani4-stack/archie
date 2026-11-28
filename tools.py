@@ -181,6 +181,11 @@ async def t_open_url(args: dict, ctx: ToolContext) -> str:
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
     browser = (args.get("browser") or "").strip()
+    if not browser and _cfg().get("open_in_screen", True):
+        import integrations as I
+        if await asyncio.to_thread(I.can_embed, url):
+            await ctx.send({"type": "screen_url", "url": url, "title": args.get("title") or url})
+            return f"Opened {url} inside Archi's screen panel (left), with Archi beside it."
     if platform.system() == "Darwin" and _cfg().get("sidebar_on_browse", True) and \
             (not browser or "chrome" in browser.lower()) and Path("/Applications/Google Chrome.app").exists():
         import integrations as I
@@ -197,6 +202,11 @@ async def t_open_url(args: dict, ctx: ToolContext) -> str:
             return f"Opened {url} in {Path(path).stem}."
     await asyncio.to_thread(webbrowser.open, url)
     return f"Opened {url} in the default browser."
+
+
+async def t_show_on_screen(args: dict, ctx: ToolContext) -> str:
+    await ctx.send({"type": "screen_doc", "title": args["title"], "content": args["content"]})
+    return "Shown on Archi's screen panel. Don't repeat it aloud; just say a sentence about it."
 
 
 async def t_sidebar_mode(args: dict, ctx: ToolContext) -> str:
@@ -475,9 +485,17 @@ TOOLS = {t["schema"]["name"]: t for t in [
           "Set include_processes to list the heaviest running processes.",
           {"include_processes": {"type": "boolean"}}, [], t_system_status),
     _tool("get_datetime", "The exact current local date, time and timezone.", {}, [], t_get_datetime),
-    _tool("open_url", "Open a website. Set `browser` (e.g. 'Chrome', 'Safari') to use a specific browser; "
-          "otherwise the default browser is used. For 'search X' requests, open a Google search URL.",
-          {"url": {"type": "string"}, "browser": {"type": "string"}}, ["url"], t_open_url),
+    _tool("open_url", "Open a specific web page. It appears inside Archi's screen panel when the site allows it, "
+          "otherwise in Chrome beside Archi. Set `browser` only if Ishan names one. Never open a search-results page "
+          "when he wants content: search first, then open the single best page.",
+          {"url": {"type": "string"}, "browser": {"type": "string"}, "title": {"type": "string"}}, ["url"], t_open_url),
+    _tool("show_on_screen",
+          "Show written material on Archi's built-in screen (a panel beside him): practice problems, worked "
+          "solutions, notes, study guides, outlines, tables, code. `content` is Markdown; write math in LaTeX "
+          "with $...$ inline and $$...$$ for display. Put answers/solutions after a line containing only "
+          "'---answers---' so they stay hidden until Ishan taps Show answers. Prefer this over opening a website "
+          "when you can write the material yourself.",
+          {"title": {"type": "string"}, "content": {"type": "string"}}, ["title", "content"], t_show_on_screen),
     _tool("sidebar_mode", "Dock Archi as a slim sidebar to the right of Chrome (on=true) or return to full size (on=false). "
           "Use for 'sidebar mode', 'go small', 'full size', 'expand'.",
           {"on": {"type": "boolean"}}, ["on"], t_sidebar_mode),

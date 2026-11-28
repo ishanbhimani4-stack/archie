@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+<script defer src="/static/vendor/katex/katex.min.js"></script>
+<script defer src="/static/vendor/katex/contrib/auto-render.min.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -79,6 +82,18 @@
   </header>
 
   <main class="layout">
+    <!-- SCREEN: pages and study material shown inside Archi -->
+    <section id="screen" class="screen" hidden>
+      <div class="screen-bar">
+        <span id="screen-title">Screen</span>
+        <div class="screen-btns">
+          <button type="button" id="screen-ext" class="icon-btn" title="Open in Chrome"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+          <button type="button" id="screen-close" class="icon-btn" title="Close the screen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </div>
+      <iframe id="screen-frame" title="Archi screen" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" hidden></iframe>
+      <article id="screen-doc" class="screen-doc" hidden></article>
+    </section>
     <!-- LEFT -->
     <aside class="col left">
       <section class="panel">

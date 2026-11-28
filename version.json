@@ -1,6 +1,6 @@
 {
-  "version": "3.3.1",
+  "version": "3.4.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Sidebar mode beside Chrome (dock button in the top bar, or say \"sidebar mode\"). Archi now checks for updates every 30 minutes."
+  "notes": "Archi's screen: practice problems, notes and web pages now open in a panel inside Archi's own window (math typeset properly, answers hidden until you tap Show answers), with Archi docked beside it. He opens real pages instead of search results."
 }

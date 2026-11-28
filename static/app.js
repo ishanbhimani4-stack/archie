@@ -199,9 +199,9 @@ function md(src) {
     }
     if (/^#{1,4}\s/.test(L)) { out.push(`<h4>${inline(L.replace(/^#+\s/, ""))}</h4>`); i++; continue; }
     if (/^\s*([-*•]|\d+\.)\s+/.test(L)) {
-      const ordered = /^\s*\d+\./.test(L); const items = [];
+      const ordered = /^\s*\d+\./.test(L); const items = []; const start = ordered ? parseInt(L, 10) : 1;
       while (i < lines.length && /^\s*([-*•]|\d+\.)\s+/.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*([-*•]|\d+\.)\s+/, ""))}</li>`);
-      out.push(`<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`); continue;
+      out.push(`<${ordered ? `ol start="${start}"` : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`); continue;
     }
     if (/^\|.*\|\s*$/.test(L)) {
       const rows = [];
@@ -634,6 +634,8 @@ function handle(m) {
     case "focus": setFocusPill(m.minutes > 0 ? Date.now() + m.minutes * 60000 : 0, m.reason); break;
     case "screen_glance": flashGlance(); break;
     case "sidebar": break;  // layout follows the window width automatically
+    case "screen_url": showScreenUrl(m.url, m.title); break;
+    case "screen_doc": showScreenDoc(m.title, m.content); break;
   }
 }
 function setMem(n) { $("#mem-pill").textContent = `MEM ${n}`; }
@@ -974,6 +976,47 @@ async function setFocus(minutes, reason = "focus mode") {
   sysMsg(minutes ? `Focus mode on for ${minutes} minutes. Non-urgent messages will wait.` : "Focus mode off.");
 }
 $("#focus-pill").onclick = () => setFocus(0);
+
+/* ---- Archi's screen (pages + study sheets inside his window) ---- */
+const SCR = { url: "", doc: "" };
+async function openScreen(title) {
+  $("#screen-title").textContent = title || "Screen";
+  $("#screen").hidden = false; document.documentElement.classList.add("screen-on");
+  if (innerWidth < 900) { try { await fetch("/api/sidebar/off", { method: "POST" }); } catch {} }  // un-dock to full size
+}
+function showScreenUrl(url, title) {
+  SCR.url = url; SCR.doc = "";
+  $("#screen-doc").hidden = true; const f = $("#screen-frame"); f.hidden = false; f.src = url;
+  openScreen(title && title !== url ? title : new URL(url).hostname.replace(/^www\./, ""));
+}
+function renderMathDoc(text) {
+  const math = [];
+  const keep = (m) => { math.push(m); return `@@MATH${math.length - 1}@@`; };
+  const prot = text.replace(/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^$\n]+?\$|\\\([\s\S]+?\\\)/g, keep);
+  return md(prot).replace(/@@MATH(\d+)@@/g, (_, i) => esc(math[+i]));
+}
+function showScreenDoc(title, content) {
+  SCR.url = ""; SCR.doc = content;
+  const [q, ans] = content.split(/^\s*-{3}answers-{3}\s*$/m);
+  const el = $("#screen-doc");
+  el.innerHTML = renderMathDoc(q) + (ans ? `<button type="button" class="hud-btn ghost answers-btn">SHOW ANSWERS</button><div class="answers" hidden>${renderMathDoc(ans)}</div>` : "");
+  const btn = el.querySelector(".answers-btn");
+  if (btn) btn.onclick = () => { const a = el.querySelector(".answers"); a.hidden = !a.hidden; btn.textContent = a.hidden ? "SHOW ANSWERS" : "HIDE ANSWERS"; };
+  if (window.renderMathInElement) renderMathInElement(el, { delimiters: [
+    { left: "$$", right: "$$", display: true }, { left: "\\[", right: "\\]", display: true },
+    { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false } ], throwOnError: false });
+  $("#screen-frame").hidden = true; $("#screen-frame").src = "about:blank"; el.hidden = false; el.scrollTop = 0;
+  openScreen(title);
+}
+function closeScreen() {
+  $("#screen").hidden = true; document.documentElement.classList.remove("screen-on");
+  $("#screen-frame").src = "about:blank";
+}
+$("#screen-close").onclick = closeScreen;
+$("#screen-ext").onclick = () => {
+  if (SCR.url) { window.open(SCR.url, "_blank"); return; }
+  const w = window.open("", "_blank"); if (w) { w.document.title = $("#screen-title").textContent; w.document.body.innerHTML = $("#screen-doc").innerHTML; }
+};
 
 /* ---- sidebar mode (dock beside Chrome) ---- */
 $("#btn-dock").onclick = async () => {

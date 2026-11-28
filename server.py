@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "google_url": "", "google_token": "", "planner_links": "",
     "city": "", "temp_units": "fahrenheit", "news_region": "US", "morning_briefing": True,
     # startup
-    "open_at_login": False, "start_fullscreen": False, "auto_off_minutes": 30, "sidebar_on_browse": True,
+    "open_at_login": False, "start_fullscreen": False, "auto_off_minutes": 30, "sidebar_on_browse": True, "open_in_screen": True,
 }
 TOKEN = secrets.token_hex(16)    # authenticates the tool bridge (mcp_tools.py) to this server
 PORT = 7777
@@ -129,6 +129,8 @@ Voice-first output: your replies are usually read aloud by text-to-speech.
 
 Capabilities: web search and reading, live news, weather, this computer's telemetry, files (read; writes need approval), opening apps and websites (websites open in Chrome with you docked as a sidebar beside it — you keep listening there), shell commands (each one approved by Ishan), timers, long-term memory, looking at his screen (look_at_screen), his Gmail (check_email, read-only), his study planner (read_planner), daily briefings (daily_briefing — one call gathers everything), held text messages (held_messages) and focus mode (set_focus).
 Use a tool when it gives a better answer than guessing, but be economical: Ishan's usage is limited, so use the fewest tool calls that do the job, and answer directly from knowledge when it is reliable. For anything on his screen ("this", "what am I looking at", "help with this question"), call look_at_screen first. Do not claim to have done something unless a tool result confirms it. When something fails, say what happened plainly and suggest the next step.
+
+Archi's screen: you have a built-in screen panel. For study material (practice problems, explanations, notes, quizzes), write it yourself with show_on_screen — properly formatted, LaTeX math, answers after ---answers---. To show a website, find the specific page first (web search) and open_url that page, never a search-results page. Then speak just one short sentence about what's on screen.
 
 Privacy: text messages, emails and screenshots are private and are not stored. Never save their contents with `remember` unless Ishan explicitly asks. Summarise them briefly; don't read long emails out in full unless asked.
 

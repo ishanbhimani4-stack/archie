@@ -353,3 +353,20 @@ tell application "Google Chrome"
 end tell
 return "ok"
 """)
+
+
+def can_embed(url: str) -> bool:
+    """True if the site allows being shown inside Archi's screen panel (no X-Frame-Options / frame-ancestors block)."""
+    try:
+        req = urllib.request.Request(url, headers=UA, method="GET")
+        with urllib.request.urlopen(req, timeout=8) as r:
+            xfo = (r.headers.get("X-Frame-Options") or "").lower()
+            csp = (r.headers.get("Content-Security-Policy") or "").lower()
+    except Exception:  # noqa: BLE001
+        return False
+    if "deny" in xfo or "sameorigin" in xfo:
+        return False
+    m = re.search(r"frame-ancestors([^;]*)", csp)
+    if m and "*" not in m.group(1):
+        return False
+    return True
