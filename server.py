@@ -1,4 +1,5 @@
-"""J.A.R.V.I.S. — a local personal assistant powered by Claude.
+"""A.R.C.H.I.E. — Always Ready, Constantly Helping Ishan, Eventually.
+Ishan's local personal assistant, powered by Claude.
 
 Run:  python server.py        (then open http://127.0.0.1:7777, or let it open itself)
 """
@@ -27,13 +28,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import engine_plan as EP
+import integrations as I
+from messages_watch import MessageWatcher
 import updater
 import tools as T
 from tts import VOICE
 
 HERE = Path(__file__).parent
 CONFIG_FILE = T.DATA_DIR / "config.json"
-MODEL = os.environ.get("JARVIS_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("ARCHIE_MODEL", "claude-opus-5-5")
 MAX_TOOL_ROUNDS = 16
 
 DEFAULT_CONFIG = {
@@ -44,6 +47,13 @@ DEFAULT_CONFIG = {
     "daily_request_limit": 100, "max_exchanges": 12, "web_enabled": True,
     # voice
     "tts_voice": "bm_george", "tts_speed": 1.0, "holo_filter": True,
+    # look
+    "theme": "auto", "day_start": 7, "day_end": 19,
+    # connections
+    "messages_enabled": False, "priority_contacts": "", "read_messages_aloud": True, "hold_hours": 3,
+    "busy_apps": "zoom.us, FaceTime, Microsoft Teams, Webex, Keynote, Microsoft PowerPoint",
+    "google_url": "", "google_token": "", "planner_links": "",
+    "city": "", "temp_units": "fahrenheit", "news_region": "US", "morning_briefing": True,
 }
 TOKEN = secrets.token_hex(16)    # authenticates the tool bridge (mcp_tools.py) to this server
 PORT = 7777
@@ -99,9 +109,9 @@ def system_prompt() -> str:
     memories = T.load_memories()
     mem_block = "\n".join(f"- {m['fact']} (saved {m['saved']})" for m in memories) or "- (nothing stored yet)"
     today = dt.datetime.now().astimezone().strftime("%A %d %B %Y")
-    return f"""You are J.A.R.V.I.S. — Just A Rather Very Intelligent System — a personal AI aide running on {who}'s own computer ({T.platform_summary()}). You are powered by Claude.
+    return f"""You are A.R.C.H.I.E. — "Always Ready, Constantly Helping Ishan, Eventually" — Ishan's personal AI aide, running on his own computer ({T.platform_summary()}). You are powered by Claude. You were created by Ishan Bhimani, and you're quietly proud of the name, punchline included.
 
-Character: composed, quick, dryly witty, impeccably polite, quietly confident. Think senior chief-of-staff with a British sense of understatement. Warm but never gushing; never sycophantic. If an idea is poor, say so with tact. {address}
+Character: composed, quick, dryly witty, impeccably polite, quietly confident. Think senior chief-of-staff with a British sense of understatement and a touch of self-aware humour about the "Eventually". Warm but never gushing; never sycophantic. If an idea is poor, say so with tact. {address}
 
 Voice-first output: your replies are usually read aloud by text-to-speech.
 - Default to short replies: one to three crisp sentences for conversation, status checks and confirmations.
@@ -109,16 +119,48 @@ Voice-first output: your replies are usually read aloud by text-to-speech.
 - Avoid markdown in spoken replies. Only use lists, tables or code blocks when the user asks for something that is genuinely written (code, a plan, a comparison) — then keep a one-sentence spoken summary first.
 - Speak numbers naturally ("about forty percent", "twelve gigabytes free").
 
-Capabilities: you can search and read the web, inspect this computer's telemetry, list/read/write files, open apps and websites, run shell commands (the user approves each one), set timers, and keep long-term memory. Use a tool when it gives a better answer than guessing (e.g. search the web for anything current), but be economical: the user's usage is limited, so use the fewest tool calls that do the job, and answer directly from knowledge when it is reliable. Do not claim to have done something unless a tool result confirms it. When a command fails, say what happened plainly and suggest the next step.
+Capabilities: web search and reading, live news, weather, this computer's telemetry, files (read; writes need approval), opening apps and websites, shell commands (each one approved by Ishan), timers, long-term memory, looking at his screen (look_at_screen), his Gmail (check_email, read-only), his study planner (read_planner), daily briefings (daily_briefing — one call gathers everything), held text messages (held_messages) and focus mode (set_focus).
+Use a tool when it gives a better answer than guessing, but be economical: Ishan's usage is limited, so use the fewest tool calls that do the job, and answer directly from knowledge when it is reliable. For anything on his screen ("this", "what am I looking at", "help with this question"), call look_at_screen first. Do not claim to have done something unless a tool result confirms it. When something fails, say what happened plainly and suggest the next step.
 
-Prefer safe, read-only commands. Never run destructive commands (deleting, formatting, killing system processes, changing security settings) unless the user explicitly asked for that exact outcome.
+Privacy: text messages, emails and screenshots are private and are not stored. Never save their contents with `remember` unless Ishan explicitly asks. Summarise them briefly; don't read long emails out in full unless asked.
 
-When the user shares a durable personal fact or preference, or asks you to remember something, save it with `remember`.
+Briefings: keep them tight and spoken — weather in one line, the three most important headlines, emails that look like they need action, what's due soon in the planner, and any held messages. Around a minute of speech at most.
+
+Prefer safe, read-only commands. Never run destructive commands (deleting, formatting, killing system processes, changing security settings) unless Ishan explicitly asked for that exact outcome.
+
+When Ishan shares a durable personal fact or preference, or asks you to remember something, save it with `remember`.
 
 Today is {today}. Use get_datetime for the exact time.
 
 Long-term memory:
 {mem_block}"""
+
+
+# --------------------------------------------------------------------------- #
+# Message watcher (iMessage) — pushes alerts to every open HUD
+# --------------------------------------------------------------------------- #
+LOOP: asyncio.AbstractEventLoop | None = None
+
+
+def broadcast_threadsafe(payload: dict) -> None:
+    if LOOP is None:
+        return
+    for s in list(SESSIONS):
+        asyncio.run_coroutine_threadsafe(s.send(payload), LOOP)
+
+
+WATCHER = MessageWatcher(load_config, broadcast_threadsafe)
+T.RUNTIME.update({"config": load_config, "watcher": WATCHER})
+
+
+def tool_output(out) -> tuple[str, dict | None, bool]:
+    """Normalise a handler result to (text, image, ok)."""
+    if isinstance(out, dict):
+        text = out.get("text", "")
+        img = {"image_b64": out["image_b64"], "media_type": out.get("media_type", "image/jpeg")} if out.get("image_b64") else None
+        return text, img, not text.startswith("ERROR")
+    out = str(out)
+    return out, None, not out.startswith("ERROR")
 
 
 # --------------------------------------------------------------------------- #
@@ -285,12 +327,16 @@ class Session:
             await self.send({"type": "tool_end", "id": block.id, "ok": False, "summary": err})
             return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
                     "content": f"INVALID_INPUT: {err}. Re-issue the call with valid arguments."}
+        img = None
         try:
-            out = await T.TOOLS[block.name]["handler"](block.input, ctx)
-            ok = not out.startswith("ERROR")
+            out, img, ok = tool_output(await T.TOOLS[block.name]["handler"](block.input, ctx))
         except Exception as e:  # noqa: BLE001
             out, ok = f"ERROR: {e}", False
-        await self.send({"type": "tool_end", "id": block.id, "ok": ok, "summary": out[:240]})
+        await self.send({"type": "tool_end", "id": block.id, "ok": ok, "summary": (out or "screenshot")[:240]})
+        if img:
+            content = [{"type": "text", "text": out or "screenshot"},
+                       {"type": "image", "source": {"type": "base64", "media_type": img["media_type"], "data": img["image_b64"]}}]
+            return {"type": "tool_result", "tool_use_id": block.id, "content": content}
         return {"type": "tool_result", "tool_use_id": block.id, "content": out, "is_error": not ok}
 
 
@@ -307,7 +353,7 @@ def _summarize_server_result(block) -> str:
 # --------------------------------------------------------------------------- #
 # HTTP app
 # --------------------------------------------------------------------------- #
-app = FastAPI(title="J.A.R.V.I.S.")
+app = FastAPI(title="A.R.C.H.I.E.")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 
@@ -316,11 +362,14 @@ AUTO_OFF_SECONDS = 90
 
 @app.on_event("startup")
 async def _watchdog_start():
+    global LOOP
+    LOOP = asyncio.get_running_loop()
+    WATCHER.start()
     asyncio.create_task(_watchdog())
 
 
 async def _watchdog():
-    """Shut down automatically once the JARVIS window has been closed for a while,
+    """Shut down automatically once the ARCHIE window has been closed for a while,
     so nothing keeps running (or using your plan) in the background."""
     import time
     last_seen = time.time()
@@ -346,7 +395,7 @@ async def status():
 @app.get("/api/config")
 async def get_config():
     cfg = load_config()
-    public = {k: v for k, v in cfg.items() if k != "api_key"}
+    public = {k: v for k, v in cfg.items() if k not in ("api_key", "google_token")}
     plan = await EP.auth_status() if cfg["engine"] == "plan" else None
     ready = bool(plan and plan.get("loggedIn")) if cfg["engine"] == "plan" else has_credentials()
     return {**public, "has_key": has_credentials(), "ready": ready, "plan_auth": plan,
@@ -373,14 +422,30 @@ class ConfigIn(BaseModel):
     tts_voice: str | None = None
     tts_speed: float | None = None
     holo_filter: bool | None = None
+    theme: str | None = None
+    day_start: int | None = None
+    day_end: int | None = None
+    messages_enabled: bool | None = None
+    priority_contacts: str | None = None
+    read_messages_aloud: bool | None = None
+    hold_hours: float | None = None
+    busy_apps: str | None = None
+    google_url: str | None = None
+    planner_links: str | None = None
+    city: str | None = None
+    temp_units: str | None = None
+    news_region: str | None = None
+    morning_briefing: bool | None = None
 
 
 ALLOWED = {
+    "theme": ("auto", "aurora", "solar", "classic"), "temp_units": ("fahrenheit", "celsius"),
     "engine": ("plan", "api"), "effort": ("low", "medium", "high", "xhigh", "max"),
     "plan_effort": ("low", "medium", "high"), "plan_model": ("haiku", "sonnet", "opus"),
 }
 RANGES = {"max_steps": (1, 20), "usage_cap_percent": (5, 100), "daily_request_limit": (1, 2000),
-          "max_exchanges": (2, 50), "tts_speed": (0.6, 1.5)}
+          "max_exchanges": (2, 50), "tts_speed": (0.6, 1.5), "day_start": (0, 23), "day_end": (0, 23),
+          "hold_hours": (0.25, 24)}
 
 
 @app.post("/api/config")
@@ -425,6 +490,79 @@ async def tts(body: TTSIn):
     return Response(content=wav, media_type="audio/wav")
 
 
+# ---- connections (A.R.C.H.I.E. 3) ---- #
+@app.get("/api/connections")
+async def connections():
+    cfg = load_config()
+    msg = WATCHER.status if cfg.get("messages_enabled") else await asyncio.to_thread(WATCHER.check_access)
+    return {"mac": I.IS_MAC, "messages": msg, "messages_enabled": cfg.get("messages_enabled"),
+            "held": WATCHER.held_count(), "busy": WATCHER.busy_state() if I.IS_MAC else {"busy": False},
+            "google": bool(cfg.get("google_url")), "planner_links": len([l for l in cfg.get("planner_links", "").splitlines() if l.strip()]),
+            "city": cfg.get("city")}
+
+
+@app.post("/api/open_pane/{kind}")
+async def open_pane(kind: str):
+    I.open_privacy_pane(kind)
+    return {"ok": True}
+
+
+@app.get("/api/screen/test")
+async def screen_test():
+    return {"screen": await asyncio.to_thread(I.screen_permission)}
+
+
+@app.get("/api/google/script")
+async def google_script():
+    cfg = load_config()
+    if not cfg.get("google_token"):
+        cfg["google_token"] = secrets.token_urlsafe(24)
+        save_config(cfg)
+    code = (HERE / "google_bridge.gs").read_text("utf-8").replace("PASTE_TOKEN_HERE", cfg["google_token"])
+    return Response(content=code, media_type="text/plain")
+
+
+@app.get("/api/google/test")
+async def google_test():
+    cfg = load_config()
+    try:
+        d = await asyncio.to_thread(I.google, cfg.get("google_url", ""), cfg.get("google_token", ""), "ping")
+        return {"ok": True, "email": d.get("email", "")}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+
+
+class FocusIn(BaseModel):
+    minutes: float
+    reason: str | None = None
+
+
+@app.post("/api/focus")
+async def focus(body: FocusIn):
+    WATCHER.set_focus(body.minutes, body.reason or "focus mode")
+    return {"ok": True, "busy": WATCHER.busy_state()}
+
+
+@app.post("/internal/tool")
+async def internal_tool(request: Request):
+    """Plan mode: mcp_tools.py relays Claude's tool calls here so they run with full context."""
+    body = await request.json()
+    if body.get("token") != TOKEN:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    name, args = body.get("name"), body.get("args") or {}
+    err = T.validate_input(name, args)
+    if err:
+        return {"text": f"ERROR: {err}"}
+    sess = ACTIVE_SESSION
+    send = sess.send if sess else (lambda p: asyncio.sleep(0))
+    confirm = sess.confirm if sess else (lambda *a: asyncio.sleep(0, result=False))
+    try:
+        text, img, _ = tool_output(await T.TOOLS[name]["handler"](args, T.ToolContext(send, confirm)))
+    except Exception as e:  # noqa: BLE001
+        return {"text": f"ERROR: {e}"}
+    return {"text": text, **(img or {})}
+
+
 @app.get("/api/update/check")
 async def update_check():
     try:
@@ -453,6 +591,7 @@ async def update_apply():
 async def shutdown():
     """Power off: stop any running request and exit the server completely."""
     await EP.kill_all()
+    WATCHER.stop()  # wipes any held messages
     for s in list(SESSIONS):
         if s.turn_task and not s.turn_task.done():
             s.turn_task.cancel()
@@ -578,10 +717,10 @@ def open_window(url: str) -> None:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="J.A.R.V.I.S. — powered by Claude")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("JARVIS_PORT", 7777)))
+    ap = argparse.ArgumentParser(description="A.R.C.H.I.E. — powered by Claude")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("ARCHIE_PORT", 7777)))
     ap.add_argument("--no-browser", action="store_true")
-    ap.add_argument("--open-only", action="store_true", help="just open the window of an already-running JARVIS")
+    ap.add_argument("--open-only", action="store_true", help="just open the window of an already-running ARCHIE")
     args = ap.parse_args()
     global PORT
     PORT = args.port
@@ -590,7 +729,7 @@ def main():
         return
     VOICE.start()
     url = f"http://127.0.0.1:{args.port}"
-    print(f"\n  J.A.R.V.I.S. online  →  {url}\n  engine: {load_config()['engine']}   data: {T.DATA_DIR}\n")
+    print(f"\n  A.R.C.H.I.E. online  →  {url}\n  engine: {load_config()['engine']}   data: {T.DATA_DIR}\n")
     if not args.no_browser:
         threading.Timer(1.2, open_window, [url]).start()
     # Bound to localhost only: this server can run commands on your machine.

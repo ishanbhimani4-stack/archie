@@ -1,8 +1,8 @@
-"""One-click updates from JARVIS's GitHub repository.
+"""One-click updates from ARCHIE's GitHub repository.
 
 Checks version.json on GitHub, downloads the latest code, copies it over this
 installed copy, installs any new Python packages, then restarts in place.
-Your settings, memories and sign-in live in ~/.jarvis and are never touched.
+Your settings, memories and sign-in live in ~/.archie and are never touched.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def local_version() -> dict:
     try:
         return json.loads((HERE / "version.json").read_text("utf-8"))
     except Exception:  # noqa: BLE001
-        return {"version": "0.0.0", "repo": "ishanbhimani4-stack/jarvis", "branch": "main"}
+        return {"version": "0.0.0", "repo": "ishanbhimani4-stack/archie", "branch": "main"}
 
 
 def _vt(v: str) -> tuple:
@@ -37,7 +37,7 @@ def _vt(v: str) -> tuple:
 
 
 def _get(url: str, timeout: float, accept: str | None = None) -> bytes:
-    headers = {"User-Agent": "jarvis-updater", "Cache-Control": "no-cache"}
+    headers = {"User-Agent": "archie-updater", "Cache-Control": "no-cache"}
     if accept:
         headers["Accept"] = accept
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
@@ -88,7 +88,7 @@ def apply() -> dict:
             _safe_extract(tf, td)
         roots = [p for p in Path(td).iterdir() if p.is_dir()]
         if len(roots) != 1 or not (roots[0] / "server.py").exists() or not (roots[0] / "version.json").exists():
-            raise RuntimeError("downloaded update doesn't look like JARVIS")
+            raise RuntimeError("downloaded update doesn't look like ARCHIE")
         shutil.copytree(roots[0], HERE, dirs_exist_ok=True, copy_function=shutil.copyfile,
                         ignore=shutil.ignore_patterns(".git", ".github", "__pycache__", "*.pyc", ".venv"))
 

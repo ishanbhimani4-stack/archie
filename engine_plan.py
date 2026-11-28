@@ -4,7 +4,7 @@ against your Claude Pro/Max subscription instead of an API key.
 Usage guards (all configurable in Settings):
   • lightweight model by default (Haiku), low effort
   • a cap on tool steps per request
-  • JARVIS refuses new requests once your plan's 5-hour or 7-day usage
+  • ARCHIE refuses new requests once your plan's 5-hour or 7-day usage
     reaches a set percentage, reported live by Claude Code
   • a daily request limit
   • conversations auto-refresh after N exchanges or 20 idle minutes, so old
@@ -137,10 +137,10 @@ def guard(cfg: dict) -> str | None:
 # The turn
 # --------------------------------------------------------------------------- #
 def _mcp_config(port: int, token: str) -> str:
-    return json.dumps({"mcpServers": {"jarvis": {
+    return json.dumps({"mcpServers": {"archie": {
         "type": "stdio", "command": sys.executable, "args": [str(HERE / "mcp_tools.py")],
-        "env": {"JARVIS_URL": f"http://127.0.0.1:{port}", "JARVIS_TOKEN": token,
-                "JARVIS_HOME": str(T.DATA_DIR), "PYTHONPATH": str(HERE)},
+        "env": {"ARCHIE_URL": f"http://127.0.0.1:{port}", "ARCHIE_TOKEN": token,
+                "ARCHIE_HOME": str(T.DATA_DIR), "PYTHONPATH": str(HERE)},
     }}})
 
 
@@ -164,7 +164,7 @@ async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port:
     exe = find_claude()
     if not exe:
         await send({"type": "error", "message":
-                    "Claude Code isn't installed on this computer. Quit JARVIS and run run.sh again; it will offer to install it."})
+                    "Claude Code isn't installed on this computer. Quit ARCHIE and run the installer again; it will offer to install it."})
         return
 
     refusal = guard(cfg)
@@ -180,7 +180,7 @@ async def run_plan_turn(session, text: str, cfg: dict, system_prompt: str, port:
         await send({"type": "context_refresh"})
 
     tools = "WebSearch,WebFetch" if cfg.get("web_enabled", True) else ""
-    allowed = "mcp__jarvis " + ("WebSearch WebFetch" if tools else "")
+    allowed = "mcp__archie " + ("WebSearch WebFetch" if tools else "")
     base = [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--model", cfg.get("plan_model", "haiku"), "--effort", cfg.get("plan_effort", "low"),
             "--max-turns", str(int(cfg.get("max_steps", 6))),
@@ -292,8 +292,8 @@ async def _stream(session, cmd: list[str], text: str) -> dict:
 
 
 def _ui_name(name: str) -> str:
-    if name.startswith("mcp__jarvis__"):
-        return name[len("mcp__jarvis__"):]
+    if name.startswith("mcp__archie__"):
+        return name[len("mcp__archie__"):]
     return TOOL_NAME.get(name, name)
 
 

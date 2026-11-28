@@ -1,4 +1,4 @@
-/* J.A.R.V.I.S. — HUD client */
+/* A.R.C.H.I.E. — HUD client (Always Ready, Constantly Helping Ishan, Eventually) */
 (() => {
 "use strict";
 
@@ -20,7 +20,7 @@ const S = {
   wake: store.get("wake", false),
   rate: store.get("rate", 1.02), pitch: store.get("pitch", 0.92),
   voiceName: store.get("voiceName", ""),
-  accent: store.get("accent", "#00e5ff"),
+  theme: "auto", held: 0,
   aiEl: null, aiText: "", turns: 0, ops: 0,
   level: 0, targetLevel: 0,
   cpuHist: [],
@@ -28,17 +28,21 @@ const S = {
 };
 
 /* ======================================================================
-   Accent colour
+   Themes: Aurora (night) / Solar (day) / Classic — Auto switches by time
    ====================================================================== */
-function applyAccent(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-  document.documentElement.style.setProperty("--accent", hex);
-  document.documentElement.style.setProperty("--accent-rgb", rgb);
-  S.accent = hex; store.set("accent", hex);
-  document.querySelectorAll("#swatches button").forEach(b => b.classList.toggle("sel", b.dataset.c === hex));
+function resolveTheme(pref, cfg = {}) {
+  if (pref && pref !== "auto") return pref;
+  const h = new Date().getHours(), a = +(cfg.day_start ?? 7), b = +(cfg.day_end ?? 19);
+  return (h >= a && h < b) ? "solar" : "aurora";
 }
-applyAccent(S.accent);
+function applyTheme(pref = S.theme) {
+  S.theme = pref || "auto"; store.set("theme", S.theme);
+  const t = resolveTheme(S.theme, S.config || {});
+  if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t;
+}
+applyTheme(store.get("theme", "auto"));
+setInterval(() => applyTheme(), 60000);
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /* ======================================================================
    Reactor geometry (ticks, triangles)
@@ -127,9 +131,12 @@ async function ensureMicAnalyser() {
     S.level += (S.targetLevel - S.level) * 0.15;
 
     const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.205;
-    const acc = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#00e5ff";
-    x.strokeStyle = acc; x.shadowColor = acc; x.shadowBlur = 8; x.lineCap = "round";
+    const acc = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#22e6ff";
+    const c1 = (cssVar("--accent-rgb") || "34,230,255").split(",").map(Number), c2 = (cssVar("--accent2-rgb") || "139,92,255").split(",").map(Number);
+    x.shadowColor = acc; x.shadowBlur = 8; x.lineCap = "round";
     for (let i = 0; i < N; i++) {
+      const f = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 + t * 0.6);
+      x.strokeStyle = `rgb(${c1.map((v, j) => Math.round(v + (c2[j] - v) * f)).join(",")})`;
       let v;
       if (bins) v = bins[Math.floor((i < N / 2 ? i : N - i) * 0.9)] / 255;
       else v = S.level * (0.55 + 0.45 * Math.sin(i * 0.37 + t * 5) * Math.sin(i * 0.11 - t * 3));
@@ -154,10 +161,10 @@ async function ensureMicAnalyser() {
    UI state
    ====================================================================== */
 const LABELS = {
-  idle: ["STANDING BY", () => S.wake ? "Listening for “Jarvis”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
+  idle: ["STANDING BY", () => VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archie”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
   listening: ["LISTENING", () => "Go ahead."],
   thinking: ["PROCESSING", () => "Working on it…"],
-  speaking: ["RESPONDING", () => "Press <kbd>Esc</kbd> to interrupt"],
+  speaking: ["RESPONDING", () => VP.bargeIn && (lastVoice || S.wake || VP.always) ? "Just start talking to interrupt" : "Press <kbd>Esc</kbd> to interrupt"],
 };
 function setState(s, sub) {
   S.state = s;
@@ -302,6 +309,7 @@ function pickVoice() {
   return voices[0];
 }
 function speakablize(s) {
+  s = s.replace(/A\.?R\.?C\.?H\.?I\.?E\.?/g, "Archie");
   return s.replace(/`([^`]*)`/g, "$1").replace(/\*\*?|__|#+\s/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "the link on screen").replace(/^\s*[-*•]\s+/gm, "").replace(/\|/g, " ")
     .replace(/\s+/g, " ").trim();
@@ -342,12 +350,14 @@ function playBuffer(buf, g) {
 function speechDone() {
   TTS.queue = Math.max(0, TTS.queue - 1);
   if (TTS.queue === 0 && !(synth && synth.speaking) && !NV.src) {
-    if (!S.busy) setState("idle"); else setState("thinking"); resumeRecognition();
+    if (!S.busy) afterReply(); else setState("thinking");
+    resumeRecognition();
   }
 }
 function say(text, force = false) {
   if ((!S.voiceOn && !force)) return;
   const t = speakablize(text); if (!t || !/[a-z0-9]/i.test(t)) return;
+  noteSpoken(t);
   TTS.queue++;
   if (useNeural()) {
     const g = NV.gen;
@@ -414,11 +424,33 @@ async function pollVoice() {
 }
 
 /* ======================================================================
-   Speech input (Web Speech API) — push-to-talk + wake word
+   Speech input (Web Speech API)
+   • Push-to-talk (mic button / Ctrl+Space)
+   • Wake word "Archie" — or none at all in Always-listening mode
+   • Follow-up window: after Archie answers a spoken question he keeps
+     listening for a few seconds, so you can just keep talking
+   • Barge-in: start talking while he speaks and he stops and listens
+     (his own voice coming out of the speakers is filtered out)
    ====================================================================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, recActive = false, recMode = null, pttFinal = "", wakeArmed = false, wakeTimer = null, recPaused = false;
-const WAKE = /\b(jarvis|jarvas|jervis)\b[,.!?]?\s*/i;
+const VP = {
+  bargeIn: store.get("bargeIn", true), followUp: store.get("followUp", true),
+  followSecs: store.get("followSecs", 8), always: store.get("always", false),
+};
+let rec = null, recActive = false, recMode = null, pttFinal = "", armedUntil = 0, lastVoice = false;
+const WAKE = /\b(?:hey|ok|okay|yo)?[\s,]*\b(archie|archy|archi|archee|harchie|r\.? ?chi)\b[,.!?]?\s*/i;
+const SPOKEN = [];  // recent sentences Archie said (for echo filtering), kept ~25s
+
+const words = (t) => (t.toLowerCase().match(/[a-z0-9']+/g) || []);
+function noteSpoken(t) { SPOKEN.push({ at: Date.now(), w: new Set(words(t)) }); while (SPOKEN.length && Date.now() - SPOKEN[0].at > 25000) SPOKEN.shift(); }
+function isEcho(t) {
+  const w = words(t); if (!w.length) return true;
+  const recent = SPOKEN.filter(x => Date.now() - x.at < 25000);
+  if (!recent.length) return false;
+  const hit = w.filter(x => recent.some(r => r.w.has(x))).length;
+  return hit / w.length >= 0.6;
+}
+const isSpeaking = () => S.state === "speaking" || !!NV.src || !!(synth && synth.speaking);
 
 function makeRec(continuous) {
   const r = new SR(); r.lang = navigator.language || "en-US"; r.continuous = continuous; r.interimResults = true;
@@ -427,23 +459,21 @@ function makeRec(continuous) {
     recActive = false;
     if (recMode === "ptt") {
       $("#btn-mic").classList.remove("on"); recMode = null;
-      if (pttFinal.trim()) sendUser(pttFinal.trim()); else if (S.state === "listening") setState("idle");
+      if (pttFinal.trim()) { lastVoice = true; sendUser(pttFinal.trim()); } else if (S.state === "listening") setState("idle");
       pttFinal = "";
-    }
-    if (S.wake && !recPaused && recMode !== "ptt") setTimeout(startWake, 250);
+    } else recMode = null;
   };
   r.onerror = (e) => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      S.wake = false; $("#wake-toggle").checked = false; store.set("wake", false);
-      sysMsg("Microphone access was denied. Allow it in your browser to use voice.");
+      S.wake = false; VP.always = false; $("#wake-toggle").checked = false; store.set("wake", false);
+      sysMsg("Microphone access was denied. Allow it in Chrome to use voice.");
     }
   };
   return r;
 }
 function startPTT() {
-  if (!SR) return sysMsg("Speech recognition isn't supported in this browser — use Chrome or Edge.");
-  stopSpeaking();
-  if (S.busy) cancelTurn();
+  if (!SR) return sysMsg("Speech recognition isn't supported in this browser. Use Chrome or Edge.");
+  interrupt();
   stopRec();
   ensureMicAnalyser();
   recMode = "ptt"; pttFinal = ""; rec = makeRec(false);
@@ -455,36 +485,79 @@ function startPTT() {
   try { rec.start(); } catch {}
   $("#btn-mic").classList.add("on"); setState("listening"); setCaption(null, "");
 }
-function startWake() {
-  if (!SR || !S.wake || recActive || recPaused || S.state === "speaking") return;
-  recMode = "wake"; rec = makeRec(true);
-  rec.onresult = (e) => {
-    for (let k = e.resultIndex; k < e.results.length; k++) {
-      const r = e.results[k], txt = r[0].transcript;
-      if (!wakeArmed) {
-        const m = txt.match(WAKE);
-        if (m) {
-          const cmd = txt.slice(m.index + m[0].length);
-          if (r.isFinal && cmd.trim().length > 1) { fire(cmd); continue; }
-          if (!r.isFinal) { setState("listening"); setCaption(null, cmd); }
-          else armWake();
-        }
-      } else {
-        setCaption(null, txt);
-        if (r.isFinal && txt.trim()) fire(txt.replace(WAKE, ""));
+
+function loopShouldRun() {
+  if (!SR || S.poweredOff || recMode === "ptt" || !$("#confirm").hidden) return false;
+  if (S.wake || VP.always || Date.now() < armedUntil) return true;
+  return isSpeaking() && VP.bargeIn && lastVoice;
+}
+function ensureLoop() {
+  if (recMode === "loop" && recActive && !loopShouldRun()) { stopRec(); recMode = null; return; }
+  if (!loopShouldRun() || recActive || recMode) return;
+  recMode = "loop"; rec = makeRec(true);
+  rec.onresult = onLoopResult;
+  try { rec.start(); } catch { recMode = null; }
+}
+const startWake = ensureLoop;
+setInterval(() => {
+  ensureLoop();
+  // follow-up window expired → back to standby
+  if (S.state === "listening" && recMode !== "ptt" && !VP.always && armedUntil && Date.now() > armedUntil) {
+    armedUntil = 0; setState("idle");
+  }
+}, 700);
+
+function onLoopResult(e) {
+  for (let k = e.resultIndex; k < e.results.length; k++) {
+    const r = e.results[k], txt = r[0].transcript.trim();
+    if (!txt) continue;
+    if (isSpeaking()) {
+      // Barge-in: real speech from Ishan (not Archie's own voice) cuts him off.
+      if (!VP.bargeIn || isEcho(txt)) continue;
+      if (words(txt).length >= 2 || WAKE.test(txt)) {
+        interrupt(); armedUntil = Date.now() + 8000; ensureMicAnalyser();
+        setState("listening"); setCaption(null, txt.replace(WAKE, ""));
+        if (r.isFinal) fire(txt.replace(WAKE, ""));
       }
+      continue;
     }
-  };
-  try { rec.start(); } catch {}
+    const armed = VP.always || Date.now() < armedUntil;
+    if (armed) {
+      if (!r.isFinal) { setState("listening"); setCaption(null, txt.replace(WAKE, "")); armedUntil = Math.max(armedUntil, Date.now() + 4000); continue; }
+      if (isEcho(txt)) continue;
+      const cmd = txt.replace(WAKE, "").trim();
+      if (words(cmd).length >= 1 && cmd.length > 1) fire(cmd); else armWake();
+      continue;
+    }
+    const m = txt.match(WAKE);  // standby: needs the wake word
+    if (m) {
+      const cmd = txt.slice(m.index + m[0].length).trim();
+      if (r.isFinal) { cmd.length > 1 ? fire(cmd) : armWake(); }
+      else { setState("listening"); setCaption(null, cmd); armedUntil = Date.now() + 8000; ensureMicAnalyser(); }
+    }
+  }
 }
 function armWake() {
-  wakeArmed = true; chime(); setState("listening"); ensureMicAnalyser();
-  clearTimeout(wakeTimer); wakeTimer = setTimeout(() => { wakeArmed = false; if (S.state === "listening") setState("idle"); }, 8000);
+  armedUntil = Date.now() + 8000; chime(); setState("listening"); ensureMicAnalyser();
 }
-function fire(cmd) { wakeArmed = false; clearTimeout(wakeTimer); if (cmd.trim()) { chime(); sendUser(cmd.trim()); } }
-function stopRec() { try { rec && rec.abort(); } catch {} recActive = false; }
-function pauseRecognition() { if (recMode === "wake") { recPaused = true; stopRec(); } }
-function resumeRecognition() { if (recPaused) { recPaused = false; setTimeout(startWake, 300); } }
+function fire(cmd) { armedUntil = 0; if (cmd.trim()) { chime(); lastVoice = true; sendUser(cmd.trim()); } }
+function interrupt() {
+  const was = isSpeaking() || S.busy;
+  stopSpeaking();
+  if (S.busy) cancelTurn();
+  return was;
+}
+function afterReply() {
+  // Follow-up window: keep listening briefly after a spoken exchange, no wake word needed.
+  if (VP.followUp && lastVoice && !S.poweredOff && SR) {
+    armedUntil = Date.now() + VP.followSecs * 1000;
+    setState("listening", "Go ahead, no need to say “Archie”.");
+    ensureLoop();
+  } else if (!S.busy) setState("idle");
+}
+function stopRec() { try { rec && rec.abort(); } catch {} recActive = false; if (recMode === "loop") recMode = null; }
+function pauseRecognition() { if (!VP.bargeIn && recMode === "loop") stopRec(); }
+function resumeRecognition() { ensureLoop(); }
 
 /* ======================================================================
    Sounds
@@ -528,7 +601,7 @@ function handle(m) {
     case "turn_start": setBusy(true); setState("thinking"); break;
     case "thinking": if (S.state !== "speaking") setState("thinking"); break;
     case "text":
-      if (!S.aiEl) S.aiEl = addMsg("ai", "", "J.A.R.V.I.S.");
+      if (!S.aiEl) S.aiEl = addMsg("ai", "", "A.R.C.H.I.E.");
       S.aiText += m.delta; renderAI(); ttsFeed(m.delta);
       if (S.state === "thinking" && !S.voiceOn) setState("speaking", "Streaming response…");
       break;
@@ -551,8 +624,14 @@ function handle(m) {
       if (m.cancelled && S.aiEl) S.aiEl.querySelector(".body").insertAdjacentHTML("beforeend", '<p class="dimmed" style="color:var(--dim)">— interrupted —</p>');
       S.aiEl = null; S.aiText = "";
       S.turns++; $("#turns").textContent = `${S.turns} exchange${S.turns === 1 ? "" : "s"}`;
-      if (!synth || !synth.speaking) setState("idle");
+      if (m.cancelled) { if (!isSpeaking() && S.state !== "listening") setState("idle"); }
+      else if (TTS.queue === 0 && !isSpeaking()) afterReply();
       break;
+    case "message_alert": onMessageAlert(m); break;
+    case "messages_held": setHeld(m.count, m.why); break;
+    case "messages_release": onMessagesRelease(m); break;
+    case "focus": setFocusPill(m.minutes > 0 ? Date.now() + m.minutes * 60000 : 0, m.reason); break;
+    case "screen_glance": flashGlance(); break;
   }
 }
 function setMem(n) { $("#mem-pill").textContent = `MEM ${n}`; }
@@ -572,7 +651,7 @@ function renderUsage(u) {
   pill.textContent = "PLAN " + parts.join(" · ");
   const worst = Math.max(p5 ?? 0, p7 ?? 0);
   pill.className = "pill " + (worst >= u.cap_percent ? "crit" : worst >= u.cap_percent * 0.8 ? "warn" : "good");
-  pill.title = `Claude plan usage. 5-hour window: ${p5 ?? "?"}%, weekly: ${p7 ?? "?"}%. Requests today: ${u.requests_today} of ${u.daily_limit}. JARVIS pauses itself at ${u.cap_percent}%.`;
+  pill.title = `Claude plan usage. 5-hour window: ${p5 ?? "?"}%, weekly: ${p7 ?? "?"}%. Requests today: ${u.requests_today} of ${u.daily_limit}. Archie pauses himself at ${u.cap_percent}%.`;
   if (S.config.engine === "api") pill.hidden = true; else pill.hidden = false;
 }
 
@@ -727,7 +806,7 @@ function selectEngine(v) {
 function renderPlanStatus() {
   const a = S.config.plan_auth, el = $("#plan-status");
   if (!a) { el.className = "note"; el.textContent = ""; return; }
-  if (!a.installed) { el.className = "note bad"; el.innerHTML = "Claude Code isn't installed. Quit JARVIS and run the installer again; it sets this up for you."; }
+  if (!a.installed) { el.className = "note bad"; el.innerHTML = "Claude Code isn't installed. Quit ARCHIE and run the installer again; it sets this up for you."; }
   else if (a.loggedIn === false) { el.className = "note bad"; el.innerHTML = "Claude Code isn't signed in. Open Terminal and run <code>claude auth login</code>, then sign in with your Claude account."; }
   else { el.className = "note ok"; el.innerHTML = "Connected to your Claude plan through Claude Code. No API key needed."; }
 }
@@ -743,7 +822,8 @@ function openSettings() {
   $("#cfg-name").value = c.user_name || ""; $("#cfg-hon").value = c.honorific || "";
   $("#cfg-rate").value = c.tts_speed ?? 1.0; $("#rate-val").textContent = (+$("#cfg-rate").value).toFixed(2) + "×";
   $("#cfg-holo").checked = c.holo_filter !== false;
-  fillVoices(); renderVoiceStatus(); applyAccent(S.accent);
+  fillVoices(); renderVoiceStatus(); fillConnections(c); renderVoicePrefs();
+  $("#cfg-theme").value = c.theme || "auto"; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
   if (!S.update) $("#upd-status").innerHTML = `Version <b>${esc(c.version || "—")}</b>`;
   $("#settings").hidden = false;
 }
@@ -752,7 +832,13 @@ $("#cfg-cap").oninput = () => ($("#cap-val").textContent = $("#cfg-cap").value);
 $("#cfg-rate").oninput = () => ($("#rate-val").textContent = (+$("#cfg-rate").value).toFixed(2) + "×");
 $("#btn-settings").onclick = openSettings;
 $("#settings-cancel").onclick = () => ($("#settings").hidden = true);
-$("#swatches").onclick = (e) => { if (e.target.dataset.c) applyAccent(e.target.dataset.c); };
+$("#cfg-theme").onchange = () => { S.config.day_start = +$("#cfg-day-start").value; S.config.day_end = +$("#cfg-day-end").value; applyTheme($("#cfg-theme").value); };
+$("#tabs").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("sel", x === b));
+  document.querySelectorAll("#settings .tab").forEach(t => (t.hidden = t.dataset.tab !== b.dataset.tab));
+  if (b.dataset.tab === "conn") refreshConnections();
+};
 function voiceFields() {
   const v = $("#cfg-voice").value;
   if (v.startsWith("system:")) { S.voiceName = v.slice(7); store.set("voiceName", S.voiceName); return { tts_voice: "system" }; }
@@ -771,10 +857,13 @@ $("#settings-form").onsubmit = async (e) => {
     max_exchanges: +$("#cfg-exch").value || 12, web_enabled: $("#cfg-web").checked,
     effort: $("#cfg-effort").value, user_name: $("#cfg-name").value, honorific: $("#cfg-hon").value,
     tts_speed: +$("#cfg-rate").value, holo_filter: $("#cfg-holo").checked, ...voiceFields(),
+    theme: $("#cfg-theme").value, day_start: +$("#cfg-day-start").value, day_end: +$("#cfg-day-end").value,
+    ...connectionFields(),
   };
+  saveVoicePrefs();
   S.rate = body.tts_speed; store.set("rate", S.rate);
   const k = $("#cfg-key").value.trim(); if (k) body.api_key = k;
-  await saveConfig(body); $("#settings").hidden = true;
+  await saveConfig(body); $("#settings").hidden = true; applyTheme(S.config.theme);
   $("#model-pill").textContent = S.config.model;
   wsSend({ type: "reset" });
   try { renderUsage(await (await fetch("/api/usage")).json()); } catch {}
@@ -816,7 +905,7 @@ async function applyUpdate() {
       await new Promise(r => setTimeout(r, 1000));
       try { const c = await (await fetch("/api/config", { cache: "no-store" })).json(); if (c.version === target) { location.reload(); return; } } catch {}
     }
-    msg.textContent = "Update installed. Please close this window and open JARVIS again.";
+    msg.textContent = "Update installed. Please close this window and open ARCHIE again.";
   } catch (e) {
     msg.textContent = String(e.message || e) + "  Your current version is unchanged.";
     setTimeout(() => { ov.hidden = true; S.updating = false; }, 4000);
@@ -827,9 +916,152 @@ $("#upd-apply").onclick = applyUpdate;
 $("#update-pill").onclick = () => { openSettings(); setTimeout(() => $("#upd-status").scrollIntoView({ behavior: "smooth", block: "center" }), 100); };
 
 /* ======================================================================
+   A.R.C.H.I.E. 3: messages, focus, screen, connections, quick actions
+   ====================================================================== */
+function toast(html, cls = "", ms = 9000) {
+  const t = document.createElement("div"); t.className = "toast " + cls; t.innerHTML = html;
+  t.onclick = () => t.remove();
+  $("#toasts").appendChild(t); setTimeout(() => t.classList.add("out"), ms); setTimeout(() => t.remove(), ms + 600);
+}
+function onMessageAlert(m) {
+  const where = m.group ? ` in ${esc(m.group)}` : "";
+  toast(`<b>✉ ${esc(m.from)}</b>${where}${m.priority ? ' <em class="vip">PRIORITY</em>' : ""}<p>${esc(m.text)}</p>`, m.priority ? "vip" : "", 12000);
+  tone([1046, 1318], 0.12, 0.05);
+  if (!m.speak) return;
+  const who = m.from + (m.group ? ` in ${m.group}` : "");
+  // Don't talk over Ishan or Archie mid-sentence; wait until quiet.
+  const speakIt = () => say(m.read_text ? `Message from ${who}: ${m.text.slice(0, 220)}` : `You have a message from ${who}.`, true);
+  if (isSpeaking() || S.state === "listening") setTimeout(speakIt, 2500); else speakIt();
+}
+function setHeld(n, why) {
+  S.held = n || 0;
+  const p = $("#held-pill"); p.hidden = !S.held; p.textContent = `✉ ${S.held} HELD`;
+  if (why) p.title = `Held because ${why}. Click to hear them.`;
+}
+function onMessagesRelease(m) {
+  setHeld(0);
+  const list = m.messages || []; if (!list.length) return;
+  const counts = {}; list.forEach(x => (counts[x.from] = (counts[x.from] || 0) + 1));
+  const summary = Object.entries(counts).map(([k, v]) => `${v} from ${k}`).join(", ");
+  addMsg("sys", esc(`While you were busy: ${summary}.`));
+  list.forEach(x => toast(`<b>✉ ${esc(x.from)}</b>${x.group ? " in " + esc(x.group) : ""}<p>${esc(x.text)}</p>`, "", 15000));
+  say(`While you were busy, you got ${list.length} message${list.length > 1 ? "s" : ""}: ${summary}.`, true);
+  if (m.read_text) list.slice(0, 5).forEach(x => say(`${x.from} said: ${x.text.slice(0, 200)}`, true));
+}
+$("#held-pill").onclick = () => { lastVoice = false; sendUser("Read me the messages you held for me."); };
+
+/* ---- focus mode ---- */
+let focusTimer = null;
+function setFocusPill(until, reason) {
+  const p = $("#focus-pill"); clearInterval(focusTimer);
+  if (!until || until < Date.now()) { p.hidden = true; return; }
+  p.hidden = false;
+  const tick = () => {
+    const left = Math.max(0, until - Date.now());
+    p.textContent = `◎ FOCUS ${Math.ceil(left / 60000)}m`; p.title = `${reason || "Focus mode"}: non-urgent messages are held. Click to end.`;
+    if (!left) { clearInterval(focusTimer); p.hidden = true; }
+  };
+  tick(); focusTimer = setInterval(tick, 15000);
+}
+async function setFocus(minutes, reason = "focus mode") {
+  await fetch("/api/focus", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ minutes, reason }) });
+  setFocusPill(minutes ? Date.now() + minutes * 60000 : 0, reason);
+  sysMsg(minutes ? `Focus mode on for ${minutes} minutes. Non-urgent messages will wait.` : "Focus mode off.");
+}
+$("#focus-pill").onclick = () => setFocus(0);
+
+/* ---- screen ---- */
+function flashGlance() { const r = $("#reactor-wrap"); r.classList.remove("glance"); void r.offsetWidth; r.classList.add("glance"); }
+async function lookCountdown(prompt) {
+  const box = $("#look-count"); box.hidden = false;
+  for (let n = 3; n > 0; n--) { box.querySelector("b").textContent = n; tone([660], 0.08, 0.04); await new Promise(r => setTimeout(r, 1000)); }
+  box.hidden = true; lastVoice = false;
+  sendUser(prompt || "Look at my screen and tell me anything useful about what I'm working on.");
+}
+$("#btn-look").onclick = () => lookCountdown();
+
+/* ---- quick actions ---- */
+$("#chips").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.focus) return setFocus(+b.dataset.focus, "focus session");
+  if (b.dataset.look) return lookCountdown(b.dataset.say);
+  lastVoice = false; sendUser(b.dataset.say);
+};
+
+/* ---- morning briefing ---- */
+function shouldMorningBrief() {
+  const h = new Date().getHours();
+  return S.config.morning_briefing !== false && h >= 4 && h < 12 && store.get("lastBrief", "") !== new Date().toDateString();
+}
+
+/* ---- voice prefs (interrupt / follow-up / always listening) ---- */
+function renderVoicePrefs() {
+  $("#vp-barge").checked = VP.bargeIn; $("#vp-follow").checked = VP.followUp;
+  $("#vp-secs").value = VP.followSecs; $("#vp-always").checked = VP.always;
+}
+function saveVoicePrefs() {
+  VP.bargeIn = $("#vp-barge").checked; VP.followUp = $("#vp-follow").checked;
+  VP.followSecs = Math.max(3, Math.min(30, +$("#vp-secs").value || 8)); VP.always = $("#vp-always").checked;
+  store.set("bargeIn", VP.bargeIn); store.set("followUp", VP.followUp); store.set("followSecs", VP.followSecs); store.set("always", VP.always);
+  if (VP.always) ensureMicAnalyser();
+  ensureLoop(); if (S.state === "idle") setState("idle");
+}
+
+/* ---- connections tab ---- */
+function fillConnections(c) {
+  $("#cfg-msg").checked = !!c.messages_enabled; $("#cfg-vip").value = c.priority_contacts || "";
+  $("#cfg-hold").value = String(Math.round(c.hold_hours || 3)); $("#cfg-busy").value = c.busy_apps || "";
+  $("#cfg-readaloud").checked = c.read_messages_aloud !== false;
+  $("#cfg-gurl").value = c.google_url || ""; $("#cfg-planner").value = c.planner_links || "";
+  $("#cfg-city").value = c.city || ""; $("#cfg-units").value = c.temp_units || "fahrenheit";
+  $("#cfg-region").value = c.news_region || "US"; $("#cfg-morning").checked = c.morning_briefing !== false;
+}
+function connectionFields() {
+  return {
+    messages_enabled: $("#cfg-msg").checked, priority_contacts: $("#cfg-vip").value, hold_hours: +$("#cfg-hold").value,
+    busy_apps: $("#cfg-busy").value, read_messages_aloud: $("#cfg-readaloud").checked,
+    google_url: $("#cfg-gurl").value.trim(), planner_links: $("#cfg-planner").value,
+    city: $("#cfg-city").value.trim(), temp_units: $("#cfg-units").value, news_region: $("#cfg-region").value,
+    morning_briefing: $("#cfg-morning").checked,
+  };
+}
+async function refreshConnections() {
+  try {
+    const c = await (await fetch("/api/connections")).json();
+    setHeld(c.held);
+    if (c.busy?.until) setFocusPill(c.busy.until * 1000, c.busy.why);
+    const ms = $("#msg-status");
+    const txt = { ok: ["ok", "Connected. Archie is watching for new texts."], no_access: ["bad", "Archie needs Full Disk Access to see your Messages. Open Full Disk Access, click +, and add the ARCHIE app from your Applications folder (if it's not listed, also add Terminal), then restart ARCHIE."],
+      off: ["", "Off."], unsupported: ["bad", "Messages are only available on a Mac."] }[c.messages] || ["", ""];
+    ms.className = "note " + txt[0]; ms.textContent = c.messages_enabled || c.messages !== "ok" ? txt[1] : "Ready. Tick the box above to turn it on.";
+  } catch {}
+}
+document.querySelectorAll("[data-pane]").forEach(b => (b.onclick = () => fetch("/api/open_pane/" + b.dataset.pane, { method: "POST" })));
+$("#screen-test").onclick = async () => {
+  const el = $("#screen-status"); el.className = "note"; el.textContent = "Testing…";
+  const r = await (await fetch("/api/screen/test")).json();
+  el.className = "note " + (r.screen === "ok" ? "ok" : "bad");
+  el.textContent = r.screen === "ok" ? "Screen access works. If Archie only ever sees your wallpaper, give the ARCHIE app Screen Recording permission and restart it."
+    : r.screen === "unsupported" ? "Screen capture is only available on a Mac." : "Screen access blocked. Open Screen Recording, add the ARCHIE app, then restart ARCHIE.";
+};
+$("#g-copy").onclick = async () => {
+  const code = await (await fetch("/api/google/script")).text();
+  try { await navigator.clipboard.writeText(code); $("#g-copy").textContent = "COPIED ✓"; }
+  catch { const w = window.open("", "_blank"); w.document.write("<pre>" + esc(code) + "</pre>"); }
+  setTimeout(() => ($("#g-copy").textContent = "COPY SCRIPT"), 2500);
+};
+$("#g-test").onclick = async () => {
+  const el = $("#g-status"); el.className = "note"; el.textContent = "Connecting to Google…";
+  await saveConfig({ google_url: $("#cfg-gurl").value.trim(), planner_links: $("#cfg-planner").value });
+  const r = await (await fetch("/api/google/test")).json();
+  el.className = "note " + (r.ok ? "ok" : "bad");
+  el.textContent = r.ok ? `Connected to ${r.email || "your Google account"}. Gmail and planner are ready.` : `Not connected yet: ${r.error}`;
+};
+
+/* ======================================================================
    Controls & hotkeys
    ====================================================================== */
-$("#composer").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value.trim(); if (!v) return; $("#input").value = ""; sendUser(v); };
+$("#composer").onsubmit = (e) => { e.preventDefault(); const v = $("#input").value.trim(); if (!v) return; $("#input").value = ""; lastVoice = false; sendUser(v); };
 $("#btn-stop").onclick = cancelTurn;
 $("#btn-mic").onclick = () => (recMode === "ptt" ? rec?.stop() : startPTT());
 $("#btn-voice").onclick = () => { S.voiceOn = !S.voiceOn; store.set("voiceOn", S.voiceOn); $("#btn-voice").classList.toggle("off", !S.voiceOn); if (!S.voiceOn) stopSpeaking(); };
@@ -838,7 +1070,7 @@ $("#btn-reset").onclick = () => { stopSpeaking(); wsSend({ type: "reset" }); log
 $("#wake-toggle").checked = S.wake;
 $("#wake-toggle").onchange = (e) => {
   S.wake = e.target.checked; store.set("wake", S.wake);
-  if (S.wake) { if (!SR) { sysMsg("Wake word needs Chrome or Edge."); e.target.checked = S.wake = false; return; } ensureMicAnalyser(); startWake(); sysMsg("Wake word active — say “Jarvis, …”."); }
+  if (S.wake) { if (!SR) { sysMsg("Wake word needs Chrome or Edge."); e.target.checked = S.wake = false; return; } ensureMicAnalyser(); startWake(); sysMsg("Wake word active: say “Archie, …”."); }
   else { stopRec(); recMode = null; }
   if (S.state === "idle") setState("idle");
 };
@@ -859,7 +1091,8 @@ addEventListener("keydown", (e) => {
    ====================================================================== */
 const BOOT_LINES = [
   ["Initializing neural interface", "ok"], ["Loading language core · Claude", "ok"], ["Calibrating voice synthesis", "ok"],
-  ["Mounting local toolchain · 11 modules", "ok"], ["Linking web search uplink", "ok"], ["Restoring long-term memory", "ok"],
+  ["Mounting local toolchain · 19 modules", "ok"], ["Linking news & web uplink", "ok"], ["Restoring long-term memory", "ok"],
+  ["Checking on Ishan's messages, discreetly", "ok"], ["Resisting the urge to say \"Eventually\"", "ok"],
   ["Establishing secure local channel · 127.0.0.1", "ok"], ["Running diagnostics", "ok"],
 ];
 async function boot() {
@@ -881,7 +1114,7 @@ function greeting() {
   const h = new Date().getHours();
   const part = h < 5 ? "You're up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const who = S.config.honorific || S.config.user_name;
-  return `${part}${who ? ", " + who : ""}. All systems are online.`;
+  return `${part}${who ? ", " + who : ""}. Archie here. All systems are online, more or less on time.`;
 }
 let launched = false;
 function launch() {
@@ -891,11 +1124,13 @@ function launch() {
   connect(); setState("idle"); tickClock(); setInterval(tickClock, 1000); pollStatus(); setInterval(pollStatus, 2000);
   if (synth) synth.getVoices();
   ctx(); pollVoice(); setTimeout(() => checkUpdates(false), 4000);
+  applyTheme(S.config.theme || S.theme); refreshConnections(); setInterval(refreshConnections, 20000);
   setTimeout(() => {
     if (!S.config.ready) {
       say(S.config.engine === "plan" ? "Before I can be of use, Claude Code needs to be signed in to your Claude account." : "Before I can be of use, I'll need an Anthropic API key.");
       openSettings();
     }
+    else if (shouldMorningBrief()) { store.set("lastBrief", new Date().toDateString()); lastVoice = false; sendUser("Good morning. Give me my morning briefing."); }
     else { const g = greeting(); setCaption(null); $("#caption .reply").textContent = g; say(g); }
     if (S.wake) { ensureMicAnalyser(); startWake(); }
   }, 900);

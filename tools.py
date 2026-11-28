@@ -1,4 +1,4 @@
-"""Local tools J.A.R.V.I.S. can use on your computer.
+"""Local tools A.R.C.H.I.E. can use on your computer.
 
 Each tool is a JSON schema the model sees plus an async handler. Handlers that
 can change things on your machine (shell commands) ask you to approve first.
@@ -20,7 +20,20 @@ from typing import Any, Awaitable, Callable
 
 import psutil
 
-DATA_DIR = Path(os.environ.get("JARVIS_HOME", Path.home() / ".jarvis"))
+def _data_dir() -> Path:
+    env = os.environ.get("ARCHIE_HOME") or os.environ.get("JARVIS_HOME")
+    if env:
+        return Path(env)
+    new, old = Path.home() / ".archie", Path.home() / ".jarvis"
+    if not new.exists() and old.exists():
+        try:
+            old.rename(new)  # carry settings, memories and the voice model over from JARVIS
+        except OSError:
+            return old
+    return new
+
+
+DATA_DIR = _data_dir()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 MEMORY_FILE = DATA_DIR / "memory.json"
 
@@ -241,6 +254,123 @@ async def t_set_timer(args: dict, ctx: ToolContext) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# A.R.C.H.I.E. 3 — world, screen, Google, messages
+# --------------------------------------------------------------------------- #
+RUNTIME: dict = {}   # set by server.py: {"config": callable, "watcher": MessageWatcher}
+
+
+def _cfg() -> dict:
+    return RUNTIME["config"]() if "config" in RUNTIME else {}
+
+
+def _bridge():
+    c = _cfg()
+    return c.get("google_url", ""), c.get("google_token", "")
+
+
+def _planner_links() -> list[str]:
+    return [l.strip() for l in (_cfg().get("planner_links") or "").splitlines() if l.strip()]
+
+
+async def t_look_at_screen(args: dict, ctx: ToolContext):
+    import integrations as I
+    shot = await asyncio.to_thread(I.screenshot)
+    app = await asyncio.to_thread(I.frontmost_app)
+    await ctx.send({"type": "screen_glance"})
+    return {**shot, "text": f"Screenshot of Ishan's main screen just now (frontmost app: {app or 'unknown'}). "
+                            "It is not stored anywhere."}
+
+
+async def t_get_news(args: dict, ctx: ToolContext) -> str:
+    import integrations as I
+    items = await asyncio.to_thread(I.news, args.get("topic"), int(args.get("limit") or 8),
+                                    _cfg().get("news_region", "US"))
+    if not items:
+        return "No headlines found."
+    return "\n".join(f"- {it['title']} ({it['source']}, {it['published'][:16].replace('T', ' ')})" for it in items)
+
+
+async def t_get_weather(args: dict, ctx: ToolContext) -> str:
+    import integrations as I
+    city = args.get("city") or _cfg().get("city")
+    if not city:
+        return "ERROR: no city set. Ask Ishan for his city, or tell him to set it in Settings → Connections."
+    w = await asyncio.to_thread(I.weather, city, _cfg().get("temp_units", "fahrenheit"))
+    return json.dumps(w)
+
+
+async def t_check_email(args: dict, ctx: ToolContext) -> str:
+    import integrations as I
+    url, tok = _bridge()
+    msgs = await asyncio.to_thread(I.gmail, url, tok, args.get("query") or "is:unread in:inbox newer_than:3d",
+                                   int(args.get("limit") or 8))
+    if not msgs:
+        return "No matching emails."
+    return json.dumps(msgs)
+
+
+async def t_read_planner(args: dict, ctx: ToolContext) -> str:
+    import integrations as I
+    links = _planner_links()
+    if not links:
+        return "ERROR: no study planner linked yet. Ishan can add his Google Sheets/Docs links in Settings → Connections."
+    url, tok = _bridge()
+    data = await asyncio.to_thread(I.planner, url, tok, links)
+    today = dt.date.today().strftime("%A %d %B %Y")
+    return f"Today is {today}.\n\n" + "\n\n".join(
+        f"# {d['title']}\n{d.get('content') or 'ERROR: ' + d.get('error', '')}" for d in data)
+
+
+async def t_daily_briefing(args: dict, ctx: ToolContext) -> str:
+    """Gather everything for a briefing in one step (one Claude request instead of several)."""
+    import integrations as I
+    c = _cfg()
+    parts = [f"Now: {dt.datetime.now().astimezone().strftime('%A %d %B %Y, %H:%M')}"]
+
+    async def section(title, fn):
+        try:
+            parts.append(f"## {title}\n{await fn()}")
+        except Exception as e:  # noqa: BLE001
+            parts.append(f"## {title}\n(unavailable: {e})")
+
+    if c.get("city"):
+        await section("Weather", lambda: t_get_weather({}, ctx))
+    await section("Top news", lambda: t_get_news({"limit": 5}, ctx))
+    url, _ = _bridge()
+    if url:
+        await section("Unread email (last 2 days)", lambda: t_check_email({"query": "is:unread in:inbox newer_than:2d", "limit": 6}, ctx))
+        if _planner_links():
+            await section("Study planner", lambda: t_read_planner({}, ctx))
+    w = RUNTIME.get("watcher")
+    if w and c.get("messages_enabled"):
+        parts.append(f"## Messages\n{w.held_count()} message(s) being held for later.")
+    return "\n\n".join(parts)
+
+
+async def t_held_messages(args: dict, ctx: ToolContext) -> str:
+    w = RUNTIME.get("watcher")
+    if not w or not _cfg().get("messages_enabled"):
+        return "Message alerts are off. Ishan can turn them on in Settings → Connections."
+    items = w.take_held()
+    await ctx.send({"type": "messages_held", "count": 0})
+    if not items:
+        return "No messages are being held."
+    return "These held messages have now been handed over and forgotten:\n" + "\n".join(
+        f"- {m['from']}{' in ' + m['group'] if m['group'] else ''}: {m['text']}" for m in items)
+
+
+async def t_set_focus(args: dict, ctx: ToolContext) -> str:
+    w = RUNTIME.get("watcher")
+    minutes = float(args.get("minutes") or 0)
+    reason = args.get("reason") or "focus mode"
+    if w:
+        w.set_focus(minutes, reason)
+    await ctx.send({"type": "focus", "minutes": minutes, "reason": reason})
+    return f"Focus mode {'on for %d minutes' % minutes if minutes else 'off'}. Non-urgent messages will be held." if minutes \
+        else "Focus mode off. Held messages will be delivered."
+
+
+# --------------------------------------------------------------------------- #
 # Schemas
 # --------------------------------------------------------------------------- #
 def _tool(name, description, props, required, handler):
@@ -293,6 +423,25 @@ TOOLS = {t["schema"]["name"]: t for t in [
     _tool("set_timer", "Start a countdown timer on the HUD that alerts the user audibly when done.",
           {"seconds": {"type": "integer", "minimum": 1}, "label": {"type": "string"}},
           ["seconds"], t_set_timer),
+    _tool("look_at_screen",
+          "Take a screenshot of Ishan's screen right now so you can see what he's looking at. Use whenever he refers "
+          "to something on screen ('this', 'what am I looking at', 'help me with this question', 'read this').",
+          {"question": {"type": "string"}}, [], t_look_at_screen),
+    _tool("get_news", "Live news headlines from Google News and BBC. Optionally about a topic.",
+          {"topic": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 15}}, [], t_get_news),
+    _tool("get_weather", "Current weather and today's forecast. Defaults to Ishan's saved city.",
+          {"city": {"type": "string"}}, [], t_get_weather),
+    _tool("check_email",
+          "Search Ishan's Gmail (read-only). `query` uses Gmail search syntax; default is unread inbox mail from the last 3 days.",
+          {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, [], t_check_email),
+    _tool("read_planner", "Read Ishan's study planner (his linked Google Sheets/Docs) to answer questions about "
+          "assignments, deadlines, exams and study plans.", {}, [], t_read_planner),
+    _tool("daily_briefing", "Gather weather, top news, unread email, study planner and held messages in ONE call. "
+          "Use for 'brief me', 'daily briefing', 'what's my day look like'.", {}, [], t_daily_briefing),
+    _tool("held_messages", "Hand over any text messages that were held while Ishan was busy (they're forgotten afterwards).",
+          {}, [], t_held_messages),
+    _tool("set_focus", "Turn focus mode on for N minutes (non-urgent messages are held until it ends) or off with minutes=0.",
+          {"minutes": {"type": "number", "minimum": 0}, "reason": {"type": "string"}}, ["minutes"], t_set_focus),
 ]}
 
 _TYPES = {"string": str, "integer": int, "boolean": bool, "number": (int, float)}

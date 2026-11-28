@@ -1,0 +1,250 @@
+"""Outside-world connections for A.R.C.H.I.E.: news, weather, Google (Gmail +
+study planner via a private Apps Script bridge), screen capture, and macOS
+"am I busy?" signals. Nothing fetched here is written to disk.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import email.utils
+import json
+import os
+import platform
+import re
+import subprocess
+import tempfile
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+IS_MAC = platform.system() == "Darwin"
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh) ARCHIE-assistant/3.0"}
+
+
+def _get(url: str, timeout: float = 15) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+# --------------------------------------------------------------------------- #
+# News (Google News + BBC RSS — free, live, no key)
+# --------------------------------------------------------------------------- #
+def _parse_rss(xml_bytes: bytes, default_source: str) -> list[dict]:
+    items = []
+    root = ET.fromstring(xml_bytes)
+    for it in root.iter("item"):
+        title = (it.findtext("title") or "").strip()
+        src_el = it.find("source")
+        source = (src_el.text if src_el is not None and src_el.text else default_source).strip()
+        # Google News titles end with " - Source"
+        if source and title.endswith(" - " + source):
+            title = title[: -len(" - " + source)]
+        pub = it.findtext("pubDate") or ""
+        try:
+            when = email.utils.parsedate_to_datetime(pub).astimezone()
+        except Exception:  # noqa: BLE001
+            when = None
+        items.append({"title": title, "source": source, "link": (it.findtext("link") or "").strip(),
+                      "published": when.isoformat() if when else "",
+                      "_ts": when.timestamp() if when else 0})
+    return items
+
+
+def news(topic: str | None = None, limit: int = 8, region: str = "US") -> list[dict]:
+    region = (region or "US").upper()
+    lang = "en-GB" if region == "GB" else "en-US"
+    feeds = []
+    if topic:
+        q = urllib.parse.quote(topic)
+        feeds.append((f"https://news.google.com/rss/search?q={q}&hl={lang}&gl={region}&ceid={region}:en", "Google News"))
+    else:
+        feeds.append((f"https://news.google.com/rss?hl={lang}&gl={region}&ceid={region}:en", "Google News"))
+        feeds.append(("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC News"))
+    items, errors = [], []
+    for url, name in feeds:
+        try:
+            items += _parse_rss(_get(url), name)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{name}: {e}")
+    if not items and errors:
+        raise RuntimeError("; ".join(errors))
+    seen, out = set(), []
+    for it in sorted(items, key=lambda x: x["_ts"], reverse=True):
+        key = re.sub(r"\W+", "", it["title"].lower())[:60]
+        if key in seen:
+            continue
+        seen.add(key)
+        it.pop("_ts", None)
+        out.append(it)
+        if len(out) >= limit:
+            break
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Weather (Open-Meteo — free, no key)
+# --------------------------------------------------------------------------- #
+WMO = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "foggy", 48: "foggy",
+       51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 61: "light rain", 63: "rain",
+       65: "heavy rain", 66: "freezing rain", 67: "freezing rain", 71: "light snow", 73: "snow",
+       75: "heavy snow", 77: "snow grains", 80: "rain showers", 81: "rain showers",
+       82: "violent rain showers", 85: "snow showers", 86: "snow showers", 95: "thunderstorms",
+       96: "thunderstorms with hail", 99: "thunderstorms with hail"}
+
+
+def geocode(city: str) -> dict:
+    d = json.loads(_get("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + urllib.parse.quote(city)))
+    if not d.get("results"):
+        raise RuntimeError(f"couldn't find a place called {city!r}")
+    r = d["results"][0]
+    return {"name": r["name"], "region": r.get("admin1", ""), "country": r.get("country_code", ""),
+            "lat": r["latitude"], "lon": r["longitude"]}
+
+
+def weather(city: str, units: str = "fahrenheit") -> dict:
+    place = geocode(city)
+    unit = "fahrenheit" if units.startswith("f") else "celsius"
+    url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+           "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
+           "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunrise,sunset"
+           "&timezone=auto&forecast_days=1&temperature_unit={u}&wind_speed_unit=mph").format(
+        lat=place["lat"], lon=place["lon"], u=unit)
+    d = json.loads(_get(url))
+    cur, day = d["current"], d["daily"]
+    sym = "°F" if unit == "fahrenheit" else "°C"
+    return {"place": f"{place['name']}, {place['region'] or place['country']}",
+            "now": f"{round(cur['temperature_2m'])}{sym}, {WMO.get(cur['weather_code'], 'unknown')}",
+            "feels_like": f"{round(cur['apparent_temperature'])}{sym}",
+            "high": f"{round(day['temperature_2m_max'][0])}{sym}", "low": f"{round(day['temperature_2m_min'][0])}{sym}",
+            "rain_chance": f"{day['precipitation_probability_max'][0]}%",
+            "today": WMO.get(day["weather_code"][0], ""),
+            "sunrise": day["sunrise"][0][-5:], "sunset": day["sunset"][0][-5:]}
+
+
+# --------------------------------------------------------------------------- #
+# Google bridge (your own Apps Script web app: Gmail + Sheets + Docs, read-only)
+# --------------------------------------------------------------------------- #
+def google(bridge_url: str, token: str, action: str, **params) -> dict:
+    if not bridge_url:
+        raise RuntimeError("Google isn't connected yet. Set it up in Settings → Connections.")
+    q = urllib.parse.urlencode({"token": token, "action": action, **{k: v for k, v in params.items() if v}})
+    d = json.loads(_get(bridge_url + ("&" if "?" in bridge_url else "?") + q, timeout=40))
+    if isinstance(d, dict) and d.get("error"):
+        raise RuntimeError(d["error"])
+    return d
+
+
+def google_doc_id(link: str) -> tuple[str, str] | None:
+    """Return (kind, id) for a Google Sheets/Docs link, or None."""
+    m = re.search(r"docs\.google\.com/(spreadsheets|document)/d/([A-Za-z0-9_-]{20,})", link or "")
+    if not m:
+        return None
+    return ("sheet" if m.group(1) == "spreadsheets" else "doc"), m.group(2)
+
+
+def gmail(bridge_url, token, query="is:unread in:inbox newer_than:3d", limit=8) -> list[dict]:
+    return google(bridge_url, token, "gmail", q=query, max=str(limit)).get("messages", [])
+
+
+def planner(bridge_url, token, links: list[str], max_chars: int = 12000) -> list[dict]:
+    out = []
+    for link in links:
+        ref = google_doc_id(link.strip())
+        if not ref:
+            continue
+        kind, gid = ref
+        try:
+            d = google(bridge_url, token, kind, id=gid)
+            if kind == "sheet":
+                text = []
+                for sh in d.get("sheets", []):
+                    rows = [r for r in sh.get("rows", []) if any(str(c).strip() for c in r)]
+                    text.append(f"## {sh.get('name')}\n" + "\n".join(" | ".join(str(c) for c in r) for r in rows))
+                body = "\n\n".join(text)
+            else:
+                body = d.get("text", "")
+            out.append({"title": d.get("title", "Planner"), "content": body[:max_chars]})
+        except Exception as e:  # noqa: BLE001
+            out.append({"title": link, "error": str(e)})
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Screen
+# --------------------------------------------------------------------------- #
+def screenshot(max_side: int = 1568) -> dict:
+    """Capture the main display. The image is held in memory only; the temp file is deleted at once."""
+    if not IS_MAC:
+        raise RuntimeError("screen capture is only available on macOS")
+    fd, path = tempfile.mkstemp(suffix=".jpg")
+    os.close(fd)
+    try:
+        r = subprocess.run(["screencapture", "-x", "-m", "-t", "jpg", path], capture_output=True, timeout=15)
+        if r.returncode != 0 or os.path.getsize(path) == 0:
+            raise RuntimeError("macOS blocked the screenshot. Give ARCHIE Screen Recording permission in Settings → Connections.")
+        subprocess.run(["sips", "-Z", str(max_side), "-s", "formatOptions", "70", path],
+                       capture_output=True, timeout=15)
+        data = Path(path).read_bytes()
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return {"image_b64": base64.b64encode(data).decode(), "media_type": "image/jpeg"}
+
+
+def screen_permission() -> str:
+    if not IS_MAC:
+        return "unsupported"
+    try:
+        s = screenshot(max_side=64)
+        # Without permission macOS returns only the desktop wallpaper; we can't tell for sure,
+        # but a failed capture definitely means no permission.
+        return "ok" if s["image_b64"] else "denied"
+    except Exception:  # noqa: BLE001
+        return "denied"
+
+
+PRIVACY_PANES = {
+    "full_disk": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+    "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+}
+
+
+def open_privacy_pane(kind: str) -> None:
+    if IS_MAC and kind in PRIVACY_PANES:
+        subprocess.Popen(["open", PRIVACY_PANES[kind]])
+
+
+# --------------------------------------------------------------------------- #
+# "Is Ishan busy?" signals (macOS)
+# --------------------------------------------------------------------------- #
+def frontmost_app() -> str:
+    if not IS_MAC:
+        return ""
+    try:
+        asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=3).stdout.strip()
+        info = subprocess.run(["lsappinfo", "info", "-only", "name", asn], capture_output=True, text=True,
+                              timeout=3).stdout
+        m = re.search(r'"(?:LSDisplayName|name)"\s*=\s*"([^"]+)"', info)
+        return m.group(1) if m else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def macos_focus_on() -> bool:
+    """True when a macOS Focus / Do Not Disturb is active (needs Full Disk Access)."""
+    p = Path.home() / "Library/DoNotDisturb/DB/Assertions.json"
+    try:
+        d = json.loads(p.read_text())
+        for entry in d.get("data", []):
+            if entry.get("storeAssertionRecords"):
+                return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def now_local() -> dt.datetime:
+    return dt.datetime.now().astimezone()

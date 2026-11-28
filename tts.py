@@ -1,7 +1,7 @@
 """Local neural text-to-speech (Kokoro) with refined British male voices.
 
 Runs entirely on your computer, free, and costs no Claude usage. The model
-(~350 MB) is downloaded once into ~/.jarvis/models on first launch. If anything
+(~350 MB) is downloaded once into ~/.archie/models on first launch. If anything
 goes wrong, the HUD falls back to your system's built-in voices.
 """
 from __future__ import annotations
@@ -93,7 +93,7 @@ class NeuralVoice:
 
 
 def _prep(text: str) -> str:
-    text = re.sub(r"J\.?A\.?R\.?V\.?I\.?S\.?", "Jarvis", text, flags=re.I)
+    text = re.sub(r"A\.?R\.?C\.?H\.?I\.?E\.?", "Archie", text)
     text = text.replace("&", " and ").replace("%", " percent")
     return text.strip()[:1200] or "."
 

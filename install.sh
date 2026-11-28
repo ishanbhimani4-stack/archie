@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# J.A.R.V.I.S. one-time installer (macOS / Linux).
-# Creates a "JARVIS" app you can open from Spotlight, Launchpad or the Dock.
+# A.R.C.H.I.E. one-time installer (macOS / Linux). Also upgrades an old ARCHIE install.
+# Creates a "ARCHIE" app you can open from Spotlight, Launchpad or the Dock.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)"
 cd "$HOME"   # don't depend on the Terminal's current folder (it may have been deleted)
-if [ "$(uname)" = "Darwin" ]; then DEST="$HOME/Library/Application Support/JARVIS"; else DEST="$HOME/.local/share/jarvis"; fi
+if [ "$(uname)" = "Darwin" ]; then DEST="$HOME/Library/Application Support/ARCHIE"; else DEST="$HOME/.local/share/archie"; fi
 APP_DIR="$DEST/app"; VENV="$DEST/venv"
 C='\033[36m'; G='\033[32m'; Y='\033[33m'; R='\033[31m'; N='\033[0m'
 say()  { printf "${C}›${N} %s\n" "$*"; }
@@ -13,7 +13,7 @@ ok()   { printf "${G}✓${N} %s\n" "$*"; }
 warn() { printf "${Y}!${N} %s\n" "$*"; }
 die()  { printf "${R}✗ %s${N}\n" "$*"; exit 1; }
 
-printf "\n${C}  J.A.R.V.I.S. installer${N}\n\n"
+printf "\n${C}  A.R.C.H.I.E. installer${N}\n\n"
 
 # 1. Python 3.10+ -------------------------------------------------------------
 PY=""
@@ -26,7 +26,7 @@ for c in python3.13 python3.12 python3.11 python3.10 \
   fi
 done
 if [ -z "$PY" ]; then
-  warn "JARVIS needs Python 3.10 or newer (the one built into macOS is too old)."
+  warn "ARCHIE needs Python 3.10 or newer (the one built into macOS is too old)."
   [ "$(uname)" = "Darwin" ] && open "https://www.python.org/downloads/macos/" || true
   die "Install Python from python.org (the big yellow Download button), then run this installer again."
 fi
@@ -37,8 +37,24 @@ ARCH=""
 if [ "$(uname)" = "Darwin" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then ARCH="arch -arm64"; fi
 PYV="$($ARCH "$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 
+# 1b. Upgrade from JARVIS: stop it, keep your data, remove the old app ---------
+/usr/bin/curl -s -m 3 -X POST http://127.0.0.1:7777/api/shutdown >/dev/null 2>&1 || true
+pkill -f "Application Support/JARVIS/app/server.py" 2>/dev/null || true
+pkill -f "Application Support/ARCHIE/app/server.py" 2>/dev/null || true
+sleep 1
+if [ -d "$HOME/.jarvis" ] && [ ! -d "$HOME/.archie" ]; then
+  mv "$HOME/.jarvis" "$HOME/.archie" && ok "Carried over your settings, memories and voice from JARVIS"
+  [ -f "$HOME/.archie/jarvis.log" ] && mv "$HOME/.archie/jarvis.log" "$HOME/.archie/archie.log"
+fi
+OLD_DOCK=0
+if [ "$(uname)" = "Darwin" ] && [ -d "$HOME/Applications/JARVIS.app" ]; then
+  rm -rf "$HOME/Applications/JARVIS.app" "$HOME/Applications/Stop JARVIS.app" "$HOME/Library/Application Support/JARVIS"
+  OLD_DOCK=1
+  ok "Removed the old JARVIS app"
+fi
+
 # 2. Copy the app --------------------------------------------------------------
-say "Installing JARVIS to: $DEST"
+say "Installing ARCHIE to: $DEST"
 mkdir -p "$APP_DIR"
 if [ "$SRC" != "$APP_DIR" ]; then
   # Copy file contents only (no macOS extended attributes, which Downloads may block).
@@ -65,19 +81,19 @@ ok "Core installed"
 if $ARCH "$VENV/bin/python" -m pip install -q -r "$APP_DIR/requirements-voice.txt" 2>/dev/null; then
   ok "Neural voice engine installed (the voice itself downloads on first launch, ~350 MB)"
 else
-  warn "The British neural voice needs Python 3.10–3.13 (you have $PYV). JARVIS will use the Mac voice for now."
+  warn "The British neural voice needs Python 3.10–3.13 (you have $PYV). ARCHIE will use the Mac voice for now."
   warn "For the neural voice: install Python 3.13 from python.org, then run this installer again."
 fi
 
 # 4. Claude Code (uses your Claude plan) -----------------------------------------
 export PATH="$HOME/.local/bin:$PATH"
 if ! command -v claude >/dev/null 2>&1; then
-  say "JARVIS talks to Claude through Claude Code, which uses your Claude Pro/Max plan."
+  say "ARCHIE talks to Claude through Claude Code, which uses your Claude Pro/Max plan."
   read -r -p "  Install Claude Code now? [Y/n] " a </dev/tty || a=""
   if [[ ! "$a" =~ ^[Nn] ]]; then
     curl -fsSL https://claude.ai/install.sh | bash
   else
-    warn "Skipped. You can switch JARVIS to API-key mode in Settings instead."
+    warn "Skipped. You can switch ARCHIE to API-key mode in Settings instead."
   fi
 fi
 if [ -x "$HOME/.local/bin/claude" ]; then
@@ -101,19 +117,19 @@ fi
 LAUNCH="$DEST/launch.sh"; STOP="$DEST/stop.sh"
 cat > "$LAUNCH" <<SH
 #!/bin/bash
-# Starts JARVIS in the background (or just opens the window if it's already running).
+# Starts ARCHIE in the background (or just opens the window if it's already running).
 export PATH="\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH"
-mkdir -p "\$HOME/.jarvis"
+mkdir -p "\$HOME/.archie"
 if /usr/bin/curl -s -m 1 http://127.0.0.1:7777/api/usage >/dev/null 2>&1; then
   exec $ARCH "$VENV/bin/python" "$APP_DIR/server.py" --open-only
 fi
 # Stay in the foreground: macOS ends an app's child processes when the app exits,
-# so the JARVIS app keeps running (invisibly) for as long as JARVIS is on.
-exec $ARCH "$VENV/bin/python" "$APP_DIR/server.py" >> "\$HOME/.jarvis/jarvis.log" 2>&1
+# so the ARCHIE app keeps running (invisibly) for as long as ARCHIE is on.
+exec $ARCH "$VENV/bin/python" "$APP_DIR/server.py" >> "\$HOME/.archie/archie.log" 2>&1
 SH
 cat > "$STOP" <<SH
 #!/bin/bash
-# Shuts JARVIS down completely.
+# Shuts ARCHIE down completely.
 /usr/bin/curl -s -m 3 -X POST http://127.0.0.1:7777/api/shutdown >/dev/null 2>&1 || true
 sleep 1
 pkill -f "$APP_DIR/server.py" 2>/dev/null || true
@@ -151,31 +167,53 @@ if [ "$(uname)" = "Darwin" ]; then
   <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
 </dict></plist>
 PL
+    codesign --force --deep -s - "$A" >/dev/null 2>&1 || true   # stable identity for privacy permissions
     touch "$A"
   }
-  make_app "JARVIS" "$LAUNCH" "local.jarvis.launch"
-  make_app "Stop JARVIS" "$STOP" "local.jarvis.stop"
-  ok "Created JARVIS and Stop JARVIS in your Applications folder"
+  make_app "ARCHIE" "$LAUNCH" "local.archie.launch"
+  make_app "Stop ARCHIE" "$STOP" "local.archie.stop"
+  ok "Created ARCHIE and Stop ARCHIE in your Applications folder"
 
-  read -r -p "  Add JARVIS to your Dock? [Y/n] " a </dev/tty || a="n"
-  if [[ ! "$a" =~ ^[Nn] ]]; then
-    defaults write com.apple.dock persistent-apps -array-add "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$HOME/Applications/JARVIS.app</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>"
-    killall Dock || true
-    ok "Added to Dock"
+  # Dock: swap an old JARVIS icon for ARCHIE automatically; otherwise ask.
+  DOCK_ADD=0
+  if [ "$OLD_DOCK" = "1" ]; then DOCK_ADD=1; else
+    if ! defaults read com.apple.dock persistent-apps 2>/dev/null | grep -q "ARCHIE.app"; then
+      read -r -p "  Add ARCHIE to your Dock? [Y/n] " a </dev/tty || a="n"
+      [[ ! "$a" =~ ^[Nn] ]] && DOCK_ADD=1
+    fi
   fi
-  printf "\n${G}  All done.${N} Open ${C}JARVIS${N} anytime from Spotlight (⌘ Space → \"JARVIS\"), Launchpad or the Dock.\n"
-  printf "  To shut it down: the red power button in JARVIS, say \"Jarvis, shut down\", close its window, or open \"Stop JARVIS\".\n\n"
-  open "$HOME/Applications/JARVIS.app"
+  if [ "$DOCK_ADD" = "1" ]; then
+    T="$(mktemp)"; defaults export com.apple.dock "$T"
+    "$PY" - "$T" "$HOME/Applications/ARCHIE.app" <<'PYDOCK'
+import plistlib, sys
+path, app = sys.argv[1], sys.argv[2]
+with open(path, "rb") as f: d = plistlib.load(f)
+apps = d.get("persistent-apps", [])
+def url(e): return e.get("tile-data", {}).get("file-data", {}).get("_CFURLString", "")
+apps = [e for e in apps if "JARVIS.app" not in url(e) and "ARCHIE.app" not in url(e)]
+apps.append({"tile-data": {"file-data": {"_CFURLString": app, "_CFURLStringType": 0}}, "tile-type": "file-tile"})
+d["persistent-apps"] = apps
+with open(path, "wb") as f: plistlib.dump(d, f)
+PYDOCK
+    defaults import com.apple.dock "$T" && killall Dock || true
+    rm -f "$T"
+    ok "ARCHIE is in your Dock"
+  fi
+  printf "\n${G}  All done.${N} Open ${C}ARCHIE${N} anytime from Spotlight (⌘ Space → \"ARCHIE\"), Launchpad or the Dock.\n"
+  printf "  New in A.R.C.H.I.E.: text-message alerts, screen insight, Gmail + planner, news & briefings.\n"
+  printf "  Turn them on in Settings (gear icon) → Connections.\n"
+  printf "  To shut it down: the red power button in ARCHIE, say \"Archie, shut down\", close its window, or open \"Stop ARCHIE\".\n\n"
+  open "$HOME/Applications/ARCHIE.app"
 else
   mkdir -p "$HOME/.local/share/applications"
-  cat > "$HOME/.local/share/applications/jarvis.desktop" <<DT
+  cat > "$HOME/.local/share/applications/archie.desktop" <<DT
 [Desktop Entry]
-Name=JARVIS
+Name=ARCHIE
 Exec=$LAUNCH
 Icon=$APP_DIR/icon.png
 Type=Application
 Categories=Utility;
 DT
-  ok "Added JARVIS to your applications menu"
+  ok "Added ARCHIE to your applications menu"
   nohup "$LAUNCH" >/dev/null 2>&1 &
 fi

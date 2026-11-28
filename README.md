@@ -1,70 +1,59 @@
-# J.A.R.V.I.S. — powered by Claude
+# Ishan's A.R.C.H.I.E.
 
-A voice-first personal assistant that runs on your own computer. It uses **your Claude Pro/Max plan** through Claude Code, so you don't need an API key. It speaks with a local neural British voice.
+**Always Ready, Constantly Helping Ishan, *Eventually*.**
+A voice-first personal AI assistant for macOS, created by Ishan Bhimani and powered by Claude.
 
-## Install (one time)
+## Install
 
-1. **Install Python** if you don't have it: <https://www.python.org/downloads/> (the yellow button). The Python that ships with macOS is too old.
-2. **Double-click `Install JARVIS.command`** in this folder.
-   - If macOS says it "can't be opened", **right-click → Open → Open**. This happens once.
-   - The installer sets everything up, installs Claude Code if needed, and opens a browser so you can **sign in with your Claude account**. It also offers to add JARVIS to your Dock.
-3. JARVIS opens. Click **INITIALIZE**. On the very first launch, the neural voice downloads in the background (about 350 MB, one time).
+On a Mac, open Terminal and paste:
+```bash
+cd ~ && curl -L https://github.com/ishanbhimani4-stack/archie/archive/refs/heads/main.tar.gz | tar xz && bash archie-main/install.sh
+```
+The installer:
+- sets everything up and signs you in to Claude
+- adds **ARCHIE** to your Applications folder and Dock
+- if you're upgrading from JARVIS, carries over your settings, memories and voice and removes the old app
 
-Use **Google Chrome** if you can. JARVIS opens in its own Chrome window, and voice input works best there.
+From then on, updates are one click: an **⬆ UPDATE** button appears in the top bar.
 
-## Every day
+For the British neural voice, install Python 3.13 from python.org before running the installer (Python 3.14+ isn't supported by the voice engine yet).
 
-- **Open:** Spotlight (⌘ Space → type **JARVIS**), Launchpad, or the Dock icon. You don't need Terminal.
-- **Shut down**, any of these:
-  - the red **power button** (top right)
-  - say or type **"Jarvis, shut down"** (handled on your computer, so it uses none of your plan)
-  - just **close the JARVIS window**: it powers itself off 90 seconds later
-  - open the **Stop JARVIS** app
-
-## Usage protection
-
-JARVIS runs on your Claude plan, so it's built to use as little as possible. You can change all of this in Settings:
-
-| Guard | Default |
-|---|---|
-| Model | **Haiku**, the lightest and fastest (Sonnet or Opus available) |
-| Usage cap | Pauses itself at **60%** of your 5-hour or weekly plan limit |
-| Daily limit | **100** requests per day |
-| Steps per request | At most **6** tool uses (searches, commands) |
-| Conversation refresh | Starts a fresh context every **12** exchanges or after 20 idle minutes |
-| Web search | On; turn it off to save more |
-
-The **PLAN** meter in the top bar shows live 5-hour and weekly usage and today's request count. It turns amber when you get close to the cap and red at the cap. Voice, wake-word listening and the HUD run locally and use **none** of your plan.
-
-## Talking to it
+## Talking to Archie
 
 | Action | How |
 |---|---|
-| Push-to-talk | Click the mic or press **Ctrl + Space** |
-| Hands-free | Turn on **WAKE**, then say *"Jarvis, what's on my calendar?"* |
-| Type | Press `/` to focus the input, then press Enter |
-| Interrupt | Press **Esc** |
+| Wake word | Turn on **WAKE**, then say "Archie, …" |
+| Follow-ups | After he answers, just keep talking for a few seconds. No wake word needed |
+| Interrupt | Start talking while he speaks and he stops and listens |
+| Always listening | Optional, in Settings → Voice & Look. No wake word at all |
+| Push-to-talk | Mic button or **Ctrl + Space** |
+| Look at screen | The eye button (3-second countdown), or "Archie, what am I looking at?" |
 
-## The voice
+## Features
 
-JARVIS speaks with **Kokoro**, a neural text-to-speech model that runs locally. You can choose from four refined British male voices: **George** (default, a composed butler tone), Fable, Lewis and Daniel. A subtle "holographic" filter gives it an AI-system sheen. Adjust the voice, speed and filter in Settings → Voice, and use **Play sample** to audition them.
+- **Text messages:** new iMessages and SMS are announced or held. Priority contacts and urgent texts come through right away; everything else waits while you're busy (focus mode, a macOS Focus, or a call or presentation app). Message text lives in memory only and is never saved. Needs Full Disk Access.
+- **Screen insight:** Archie looks at your screen only when you ask, and the screenshot is deleted right after. Needs Screen Recording permission.
+- **Gmail and study planner:** read-only access through a private Google Apps Script in your own account (`google_bridge.gs`). Settings → Connections walks you through it.
+- **Live news** from Google News and BBC, plus **weather**. Both are free, with no keys needed.
+- **Daily briefing:** weather, headlines, email that needs attention, planner deadlines and held messages, in one go. Optionally automatic each morning.
+- **Focus mode** and a quick-action bar for briefing, screen, messages, planner, news and focus.
+- **Themes:** **Solar** by day and **Aurora** by night, switching automatically. A Classic theme is also available.
 
-## What it can do
+## Usage protection
 
-It can search and read the web, report your Mac's status (CPU, memory, disk, top apps), open apps and websites, read files, set timers, and remember things about you across sessions. **Shell commands and file writes always ask for your approval** first.
+Archie runs on your Claude Pro/Max plan through Claude Code, defaulting to Haiku. He pauses himself at a set percentage of your 5-hour or weekly limit (60% by default), and also has a daily request cap and a per-request step limit. The **PLAN** meter shows live usage. Message triage, voice and wake-word listening all run locally and use none of your plan.
 
-## Updates
+## Shutting down
 
-JARVIS updates itself from this repository. When a new version is out, an **⬆ UPDATE** button appears in the top bar. You can also check yourself under Settings → **Updates**. Click **Update now**, and JARVIS downloads the new version, installs it and restarts in a few seconds. Your settings, memories, sign-in and voice are kept.
+Use any of these:
+- the red power button
+- say "Archie, shut down"
+- close the window (he powers off 90 seconds later)
+- open the **Stop ARCHIE** app
 
-**Fresh install on a new Mac** (Terminal, one line):
-```bash
-cd ~ && curl -L https://github.com/ishanbhimani4-stack/jarvis/archive/refs/heads/main.tar.gz | tar xz && bash jarvis-main/install.sh
-```
+## Privacy and files
 
-## Files and troubleshooting
-
-- The app is installed to `~/Library/Application Support/JARVIS`. Settings, memory and logs are in `~/.jarvis` (log: `~/.jarvis/jarvis.log`).
-- **"Claude Code isn't signed in":** open Terminal and run `claude auth login`.
-- **To reinstall or update:** double-click `Install JARVIS.command` again.
-- **API-key mode:** in Settings → Intelligence, choose "API key" for faster, pay-as-you-go replies.
+- **App:** `~/Library/Application Support/ARCHIE`
+- **Settings, memories and log:** `~/.archie`
+- **Messages, emails and screenshots:** never written to disk
+- **Shell commands and file writes:** always need your approval
