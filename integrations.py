@@ -289,3 +289,67 @@ def set_wallpaper(image: Path) -> None:
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHI to control System Events when asked.")
+
+
+# --------------------------------------------------------------------------- #
+# Sidebar mode: Chrome on the left, Archi docked as a sidebar on the right
+# --------------------------------------------------------------------------- #
+SIDEBAR_W = 400
+
+
+def _osa(script: str) -> str:
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHI to control Google Chrome when asked.")
+    return r.stdout.strip()
+
+
+def chrome_sidebar(url: str | None = None) -> str:
+    """Open `url` in a normal Chrome window on the left and dock Archi's window on the right."""
+    if not IS_MAC:
+        raise RuntimeError("sidebar mode is only available on macOS")
+    url_line = f'set URL of active tab of bw to "{url}"' if url else ""
+    new_tab = f'tell bw to make new tab with properties {{URL:"{url}"}}' if url else ""
+    return _osa(f"""
+tell application "Finder" to set {{sx, sy, sw, sh}} to bounds of window of desktop
+tell application "Google Chrome"
+  activate
+  set aw to missing value
+  set bw to missing value
+  repeat with w in windows
+    if title of active tab of w contains "A.R.C.H.I." then
+      set aw to w
+    else if bw is missing value and mode of w is "normal" then
+      set bw to w
+    end if
+  end repeat
+  if bw is missing value then
+    set bw to make new window
+    {url_line}
+  else
+    {new_tab}
+  end if
+  set bounds of bw to {{sx, sy + 25, sw - {SIDEBAR_W}, sh}}
+  if aw is not missing value then set bounds of aw to {{sw - {SIDEBAR_W}, sy + 25, sw, sh}}
+  set index of bw to 1
+end tell
+return "ok"
+""")
+
+
+def chrome_expand() -> str:
+    """Return Archi's window to full size."""
+    if not IS_MAC:
+        raise RuntimeError("only available on macOS")
+    return _osa("""
+tell application "Finder" to set {sx, sy, sw, sh} to bounds of window of desktop
+tell application "Google Chrome"
+  repeat with w in windows
+    if title of active tab of w contains "A.R.C.H.I." then
+      set bounds of w to {(sw - 1440) div 2, sy + 40, (sw + 1440) div 2, sy + 940}
+      set index of w to 1
+    end if
+  end repeat
+end tell
+return "ok"
+""")

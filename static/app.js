@@ -633,6 +633,7 @@ function handle(m) {
     case "messages_release": onMessagesRelease(m); break;
     case "focus": setFocusPill(m.minutes > 0 ? Date.now() + m.minutes * 60000 : 0, m.reason); break;
     case "screen_glance": flashGlance(); break;
+    case "sidebar": break;  // layout follows the window width automatically
   }
 }
 function setMem(n) { $("#mem-pill").textContent = `MEM ${n}`; }
@@ -973,6 +974,13 @@ async function setFocus(minutes, reason = "focus mode") {
   sysMsg(minutes ? `Focus mode on for ${minutes} minutes. Non-urgent messages will wait.` : "Focus mode off.");
 }
 $("#focus-pill").onclick = () => setFocus(0);
+
+/* ---- sidebar mode (dock beside Chrome) ---- */
+$("#btn-dock").onclick = async () => {
+  const docked = innerWidth < 560;
+  const r = await (await fetch("/api/sidebar/" + (docked ? "off" : "on"), { method: "POST" })).json();
+  if (!r.ok) toast(`<b>Sidebar mode</b><p>${esc(r.error)}. If macOS asked to let ARCHI control Chrome, click OK and try again.</p>`, "", 9000);
+};
 
 /* ---- screen ---- */
 function flashGlance() { const r = $("#reactor-wrap"); r.classList.remove("glance"); void r.offsetWidth; r.classList.add("glance"); }

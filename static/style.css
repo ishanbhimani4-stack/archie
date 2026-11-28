@@ -576,3 +576,35 @@ input.tiny { width: 52px; padding: 3px 6px; background: var(--well); border: 1px
 :root[data-theme="sunshine"] .boot-title { text-shadow: none; color: #a85a00; }
 :root[data-theme="sunshine"] #boot-log { color: #8c7864; }
 :root[data-theme="sunshine"] #boot-log .acc { color: #a85a00; }
+
+/* =====================================================================
+   Sidebar mode (window docked narrow next to Chrome) — key info only
+   ===================================================================== */
+@media (max-width: 560px) {
+  body { overflow: hidden; }
+  #app { height: 100vh; min-height: 0; }
+  .topbar { padding: 8px 12px; gap: 6px; flex-wrap: wrap; }
+  .brand-owner, .brand-ver, .clock, #btn-reset, #model-pill, #mem-pill, #voice-pill, #conn { display: none !important; }
+  .brand-name { font-size: 13px; letter-spacing: .22em; }
+  .top-right { gap: 6px; } .icon-btn { width: 30px; height: 30px; }
+  .top-center { display: flex !important; order: 3; width: 100%; justify-content: flex-start; gap: 6px; }
+  .pill { font-size: 10px; padding: 3px 8px; }
+  .layout { display: flex; flex-direction: column; padding: 8px 12px 12px; gap: 8px; overflow: hidden; }
+  .left { display: none !important; }
+  .center { order: 0; min-height: 0 !important; flex: 0 0 auto; }
+  .reactor-wrap { width: 140px; margin-top: 2px; }
+  .reactor-label { bottom: -38px; }
+  #state-label { font-size: 11px; letter-spacing: .35em; }
+  #state-sub { font-size: 11px; margin-top: 3px; }
+  .caption { margin-top: 44px; font-size: 15px; line-height: 1.4; max-height: 20vh; flex: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 4px; }
+  .chips button { font-size: 11px; white-space: nowrap; padding: 4px 10px; }
+  .center { width: 100%; } .composer, .chips, .caption { width: 100% !important; }
+  .composer { margin-top: 6px; padding: 5px; } .composer input[type=text] { font-size: 15px; }
+  .mic, .send { width: 34px; height: 34px; } .wake span { display: none; }
+  .right { flex: 1; min-height: 0; display: flex; }
+  .right .panel { height: auto !important; flex: 1; padding: 12px 14px; }
+  .timers { position: static; flex-direction: row; flex-wrap: wrap; }
+  .toasts { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
+  .modal-card { padding: 18px 16px; }
+}

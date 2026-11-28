@@ -181,6 +181,15 @@ async def t_open_url(args: dict, ctx: ToolContext) -> str:
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
     browser = (args.get("browser") or "").strip()
+    if platform.system() == "Darwin" and _cfg().get("sidebar_on_browse", True) and \
+            (not browser or "chrome" in browser.lower()) and Path("/Applications/Google Chrome.app").exists():
+        import integrations as I
+        try:
+            await asyncio.to_thread(I.chrome_sidebar, url)
+            await ctx.send({"type": "sidebar", "on": True})
+            return f"Opened {url} in Chrome; Archi is docked as a sidebar on the right and still listening."
+        except Exception as e:  # noqa: BLE001
+            browser = browser or "Google Chrome"  # fall back to a plain open
     if browser and platform.system() == "Darwin":
         path, _ = await asyncio.to_thread(resolve_app, browser)
         if path:
@@ -188,6 +197,14 @@ async def t_open_url(args: dict, ctx: ToolContext) -> str:
             return f"Opened {url} in {Path(path).stem}."
     await asyncio.to_thread(webbrowser.open, url)
     return f"Opened {url} in the default browser."
+
+
+async def t_sidebar_mode(args: dict, ctx: ToolContext) -> str:
+    import integrations as I
+    on = bool(args.get("on", True))
+    await asyncio.to_thread(I.chrome_sidebar if on else I.chrome_expand)
+    await ctx.send({"type": "sidebar", "on": on})
+    return "Docked as a sidebar next to Chrome." if on else "Back to full size."
 
 
 async def t_open_application(args: dict, ctx: ToolContext) -> str:
@@ -461,6 +478,9 @@ TOOLS = {t["schema"]["name"]: t for t in [
     _tool("open_url", "Open a website. Set `browser` (e.g. 'Chrome', 'Safari') to use a specific browser; "
           "otherwise the default browser is used. For 'search X' requests, open a Google search URL.",
           {"url": {"type": "string"}, "browser": {"type": "string"}}, ["url"], t_open_url),
+    _tool("sidebar_mode", "Dock Archi as a slim sidebar to the right of Chrome (on=true) or return to full size (on=false). "
+          "Use for 'sidebar mode', 'go small', 'full size', 'expand'.",
+          {"on": {"type": "boolean"}}, ["on"], t_sidebar_mode),
     _tool("open_application",
           "Open any app on Ishan's Mac by name. Loose names are fine ('Chrome', 'VS Code', 'Spotify', "
           "'settings', 'Word'); it finds the installed app. Use whenever he asks to open or launch an app.",

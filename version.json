@@ -1,6 +1,6 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Archie is now A.R.C.H.I. Sunshine is the default look with a matching Dock icon, Archi keeps running for 30 minutes after his window closes (so restarting Chrome doesn't shut him down), and the app no longer shows \"not responding\"."
+  "notes": "Sidebar mode: when Archi opens a website it goes to Chrome and he docks beside it as a slim sidebar (still listening). Say \"sidebar mode\" / \"full size\", or use the new dock button."
 }
