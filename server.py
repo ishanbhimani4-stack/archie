@@ -48,7 +48,7 @@ DEFAULT_CONFIG = {
     # voice
     "tts_voice": "bm_george", "tts_speed": 1.0, "holo_filter": True,
     # look
-    "theme": "auto", "day_start": 7, "day_end": 19,
+    "theme": "classic", "day_start": 7, "day_end": 19,
     # connections
     "messages_enabled": False, "priority_contacts": "", "read_messages_aloud": True, "hold_hours": 3,
     "busy_apps": "zoom.us, FaceTime, Microsoft Teams, Webex, Keynote, Microsoft PowerPoint",
@@ -439,7 +439,7 @@ class ConfigIn(BaseModel):
 
 
 ALLOWED = {
-    "theme": ("auto", "aurora", "solar", "classic"), "temp_units": ("fahrenheit", "celsius"),
+    "theme": ("classic", "sunshine", "daynight", "auto", "aurora", "solar"), "temp_units": ("fahrenheit", "celsius"),
     "engine": ("plan", "api"), "effort": ("low", "medium", "high", "xhigh", "max"),
     "plan_effort": ("low", "medium", "high"), "plan_model": ("haiku", "sonnet", "opus"),
 }

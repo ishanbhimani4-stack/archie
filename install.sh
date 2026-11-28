@@ -117,15 +117,10 @@ fi
 LAUNCH="$DEST/launch.sh"; STOP="$DEST/stop.sh"
 cat > "$LAUNCH" <<SH
 #!/bin/bash
-# Starts ARCHIE in the background (or just opens the window if it's already running).
+# Opens ARCHIE: starts it in the background if needed, then this script exits at once.
+# (The real logic is app/launcher.py, so it can improve through ARCHIE's Update button.)
 export PATH="\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH"
-mkdir -p "\$HOME/.archie"
-if /usr/bin/curl -s -m 1 http://127.0.0.1:7777/api/usage >/dev/null 2>&1; then
-  exec $ARCH "$VENV/bin/python" "$APP_DIR/server.py" --open-only
-fi
-# Stay in the foreground: macOS ends an app's child processes when the app exits,
-# so the ARCHIE app keeps running (invisibly) for as long as ARCHIE is on.
-exec $ARCH "$VENV/bin/python" "$APP_DIR/server.py" >> "\$HOME/.archie/archie.log" 2>&1
+exec $ARCH "$VENV/bin/python" "$APP_DIR/launcher.py"
 SH
 cat > "$STOP" <<SH
 #!/bin/bash

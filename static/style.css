@@ -511,3 +511,68 @@ input.tiny { width: 52px; padding: 3px 6px; background: var(--well); border: 1px
 @keyframes glance { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(1.15); } }
 @media (max-width: 640px) { .row3 { grid-template-columns: 1fr; } .row-url { flex-direction: column; align-items: stretch; } }
 .brand-name, #state-label, .bc-name { text-shadow: none !important; filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), .45)); }
+
+/* =====================================================================
+   Classic (original) — keep the multi-colour additions in the same cyan family
+   ===================================================================== */
+:root[data-theme="classic"] {
+  --accent: #00e5ff; --accent-rgb: 0, 229, 255;
+  --accent2: #00b8d9; --accent2-rgb: 0, 184, 217;
+  --accent3: #bff8ff; --accent3-rgb: 191, 248, 255;
+}
+:root[data-theme="classic"] .panel::before, :root[data-theme="classic"] .panel::after { border-color: var(--accent); }
+:root[data-theme="classic"] .pill.held { color: #001018; }
+
+/* =====================================================================
+   Sunshine — bright, warm, low-glare light theme
+   ===================================================================== */
+:root[data-theme="sunshine"] {
+  --accent: #d97a00; --accent-rgb: 217, 122, 0;
+  --accent2: #0b8fd8; --accent2-rgb: 11, 143, 216;
+  --accent3: #e8574a; --accent3-rgb: 232, 87, 74;
+  --bg: #fff9ee; --bg2: #fff1d6; --bg-deep: #ffe9c2;
+  --panel: rgba(255, 255, 255, .78); --surface: rgba(255, 255, 255, .92); --modal: #fffdf8;
+  --well: #fff8ec; --well-solid: #fff8ec;
+  --text: #2d2419; --text-soft: #5b4b3a; --dim: #8c7864; --on-accent: #ffffff;
+  --line: rgba(190, 130, 40, .26); --line-strong: rgba(217, 122, 0, .5);
+  --ok: #138a4a; --warn: #b85c00; --danger: #d23a3a;
+  --glow: 0 2px 10px rgba(217, 122, 0, .16);
+}
+:root[data-theme="sunshine"] body { background: radial-gradient(ellipse 85% 75% at 50% 38%, #ffffff 0%, #fff6e3 45%, #ffe9c4 100%); color: var(--text); }
+:root[data-theme="sunshine"] .scanlines, :root[data-theme="sunshine"] .vignette { display: none; }
+:root[data-theme="sunshine"] .grid-bg { opacity: .35; background-image: linear-gradient(rgba(217,122,0,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(11,143,216,.06) 1px, transparent 1px); }
+:root[data-theme="sunshine"] .topbar { background: rgba(255, 255, 255, .6); backdrop-filter: blur(10px); }
+:root[data-theme="sunshine"] .panel { box-shadow: 0 6px 24px rgba(160, 100, 20, .08); }
+:root[data-theme="sunshine"] .panel h3, :root[data-theme="sunshine"] .pill, :root[data-theme="sunshine"] .hud-btn,
+:root[data-theme="sunshine"] #clock-time, :root[data-theme="sunshine"] .msg.ai .who, :root[data-theme="sunshine"] .activity .nm,
+:root[data-theme="sunshine"] .sect, :root[data-theme="sunshine"] .modal-head, :root[data-theme="sunshine"] .tabs button.sel,
+:root[data-theme="sunshine"] .field b, :root[data-theme="sunshine"] .msg a { color: #a85a00; text-shadow: none; }
+:root[data-theme="sunshine"] .brand-name, :root[data-theme="sunshine"] #state-label, :root[data-theme="sunshine"] .bc-name { filter: none; }
+:root[data-theme="sunshine"] .brand-mark { box-shadow: none; }
+:root[data-theme="sunshine"] .hud-btn { background: linear-gradient(180deg, #fff, #fff4df); border-color: rgba(217,122,0,.45); }
+:root[data-theme="sunshine"] .hud-btn:hover:not(:disabled) { background: #ffeccc; box-shadow: 0 2px 12px rgba(217,122,0,.25); }
+:root[data-theme="sunshine"] .hud-btn.ghost { color: var(--text-soft); border-color: rgba(120, 90, 50, .25); background: transparent; }
+:root[data-theme="sunshine"] .hud-btn.danger { color: #fff; background: #e07b00; border-color: #e07b00; }
+:root[data-theme="sunshine"] .modal { background: rgba(120, 90, 40, .22); }
+:root[data-theme="sunshine"] .modal-card { box-shadow: 0 20px 60px rgba(120, 80, 20, .22); }
+:root[data-theme="sunshine"] .modal-code { color: #6b3a00; border-color: rgba(217,122,0,.35); }
+:root[data-theme="sunshine"] .msg.user { border-left-color: rgba(120, 90, 50, .3); }
+:root[data-theme="sunshine"] .msg code { background: rgba(217,122,0,.1); }
+:root[data-theme="sunshine"] .timer { background: #fff; }
+:root[data-theme="sunshine"] .gauge .val, :root[data-theme="sunshine"] #g-mem .val, :root[data-theme="sunshine"] #g-disk .val { filter: none; }
+:root[data-theme="sunshine"] .reactor { filter: saturate(1.1); }
+:root[data-theme="sunshine"] .reactor .tick { opacity: .45; }
+:root[data-theme="sunshine"] .core { background: radial-gradient(circle, #fff 0%, #fff3c4 18%, rgba(255, 190, 60, .95) 40%, rgba(255, 150, 40, .45) 60%, transparent 72%) !important;
+  box-shadow: 0 0 40px rgba(255, 170, 40, .45), 0 0 110px rgba(255, 200, 80, .35) !important; }
+:root[data-theme="sunshine"] .toast { box-shadow: 0 8px 30px rgba(120, 80, 20, .18); }
+:root[data-theme="sunshine"] .chips button { background: #fff; color: var(--text-soft); }
+:root[data-theme="sunshine"] .chips button:hover { background: #fff1d6; box-shadow: 0 2px 10px rgba(217,122,0,.18); }
+:root[data-theme="sunshine"] .pill.update, :root[data-theme="sunshine"] .pill.held { color: #fff; }
+:root[data-theme="sunshine"] .pill.held { background: var(--accent3); }
+:root[data-theme="sunshine"] kbd { color: #a85a00; }
+:root[data-theme="sunshine"] .mic.on { box-shadow: 0 0 0 6px rgba(217,122,0,.15); }
+:root[data-theme="sunshine"] #boot { background: radial-gradient(circle at center, #ffffff 0%, #fff1d6 75%); }
+:root[data-theme="sunshine"] .boot-ring circle { filter: none; }
+:root[data-theme="sunshine"] .boot-title { text-shadow: none; color: #a85a00; }
+:root[data-theme="sunshine"] #boot-log { color: #8c7864; }
+:root[data-theme="sunshine"] #boot-log .acc { color: #a85a00; }

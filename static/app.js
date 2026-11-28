@@ -31,16 +31,17 @@ const S = {
    Themes: Aurora (night) / Solar (day) / Classic — Auto switches by time
    ====================================================================== */
 function resolveTheme(pref, cfg = {}) {
-  if (pref && pref !== "auto") return pref;
+  if (!pref || pref === "auto") return "classic";  // 3.0.0's "auto" → back to the original look
+  if (pref !== "daynight") return pref;
   const h = new Date().getHours(), a = +(cfg.day_start ?? 7), b = +(cfg.day_end ?? 19);
-  return (h >= a && h < b) ? "solar" : "aurora";
+  return (h >= a && h < b) ? "sunshine" : "classic";
 }
 function applyTheme(pref = S.theme) {
   S.theme = pref || "auto"; store.set("theme", S.theme);
   const t = resolveTheme(S.theme, S.config || {});
   if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t;
 }
-applyTheme(store.get("theme", "auto"));
+applyTheme(store.get("theme", "classic"));
 setInterval(() => applyTheme(), 60000);
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
@@ -823,7 +824,7 @@ function openSettings() {
   $("#cfg-rate").value = c.tts_speed ?? 1.0; $("#rate-val").textContent = (+$("#cfg-rate").value).toFixed(2) + "×";
   $("#cfg-holo").checked = c.holo_filter !== false;
   fillVoices(); renderVoiceStatus(); fillConnections(c); renderVoicePrefs();
-  $("#cfg-theme").value = c.theme || "auto"; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
+  $("#cfg-theme").value = (!c.theme || c.theme === "auto") ? "classic" : c.theme; $("#cfg-day-start").value = c.day_start ?? 7; $("#cfg-day-end").value = c.day_end ?? 19;
   if (!S.update) $("#upd-status").innerHTML = `Version <b>${esc(c.version || "—")}</b>`;
   $("#settings").hidden = false;
 }
