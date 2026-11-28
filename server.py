@@ -752,7 +752,11 @@ def open_window(url: str) -> None:
                       ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")]
     for exe in candidates:
         if exe and os.path.exists(exe):
-            extra = ["--start-fullscreen"] if load_config().get("start_fullscreen") else ["--window-size=1440,900"]
+            extra = ["--window-size=1440,900"]
+            if load_config().get("start_fullscreen"):  # fill the screen, but NOT macOS full screen (no separate Space)
+                b = I.screen_bounds()
+                if b:
+                    extra = [f"--window-position={b[0]},{b[1] + 25}", f"--window-size={b[2] - b[0]},{b[3] - b[1] - 25}"]
             subprocess.Popen([exe, f"--app={url}", *extra],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return

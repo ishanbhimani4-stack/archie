@@ -304,37 +304,84 @@ def _osa(script: str) -> str:
     return r.stdout.strip()
 
 
+_BROWSE_WIN = {"id": 0}  # Archi's own Chrome browsing window, reused across requests
+
+_SIDEBAR_SCRIPT = """
+on run argv
+  set theURL to item 1 of argv
+  set bwId to (item 2 of argv) as integer
+  set W to (item 3 of argv) as integer
+  tell application "Finder" to set {sx, sy, sw, sh} to bounds of window of desktop
+  -- 1. Leave macOS full screen, so Archi and Chrome share ONE desktop (no black half, no separate Space)
+  try
+    tell application "System Events" to tell process "Google Chrome"
+      repeat with x in windows
+        if name of x contains "A.R.C.H.I." and (value of attribute "AXFullScreen" of x) is true then
+          set value of attribute "AXFullScreen" of x to false
+          delay 1.3
+        end if
+      end repeat
+    end tell
+  end try
+  tell application "Google Chrome"
+    set aw to missing value
+    repeat with w in windows
+      if title of active tab of w contains "A.R.C.H.I." then set aw to contents of w
+    end repeat
+    if aw is not missing value then
+      set ab to bounds of aw
+      if (item 2 of ab) is 0 and (item 4 of ab) is sh then return "FULLSCREEN"
+    end if
+    -- 2. Archi's own browsing window (created on this desktop, reused afterwards)
+    set bw to missing value
+    if bwId > 0 then
+      try
+        set bw to window id bwId
+      end try
+    end if
+    if bw is missing value then
+      set bw to make new window
+      if theURL is not "" then set URL of active tab of bw to theURL
+    else if theURL is not "" then
+      tell bw to make new tab with properties {URL:theURL}
+    end if
+    -- 3. Tile: page on the left, Archi docked on the right
+    set bounds of bw to {sx, sy + 25, sw - W, sh}
+    if aw is not missing value then set bounds of aw to {sw - W, sy + 25, sw, sh}
+    set index of bw to 1
+    activate
+    return (id of bw) as text
+  end tell
+end run
+"""
+
+
 def chrome_sidebar(url: str | None = None) -> str:
-    """Open `url` in a normal Chrome window on the left and dock Archi's window on the right."""
+    """Open `url` in Archi's Chrome window on the left and dock Archi on the right, on the same desktop."""
     if not IS_MAC:
         raise RuntimeError("sidebar mode is only available on macOS")
-    url_line = f'set URL of active tab of bw to "{url}"' if url else ""
-    new_tab = f'tell bw to make new tab with properties {{URL:"{url}"}}' if url else ""
-    return _osa(f"""
-tell application "Finder" to set {{sx, sy, sw, sh}} to bounds of window of desktop
-tell application "Google Chrome"
-  activate
-  set aw to missing value
-  set bw to missing value
-  repeat with w in windows
-    if title of active tab of w contains "A.R.C.H.I." then
-      set aw to w
-    else if bw is missing value and mode of w is "normal" then
-      set bw to w
-    end if
-  end repeat
-  if bw is missing value then
-    set bw to make new window
-    {url_line}
-  else
-    {new_tab}
-  end if
-  set bounds of bw to {{sx, sy + 25, sw - {SIDEBAR_W}, sh}}
-  if aw is not missing value then set bounds of aw to {{sw - {SIDEBAR_W}, sy + 25, sw, sh}}
-  set index of bw to 1
-end tell
-return "ok"
-""")
+    r = subprocess.run(["osascript", "-e", _SIDEBAR_SCRIPT, url or "", str(_BROWSE_WIN["id"]), str(SIDEBAR_W)],
+                       capture_output=True, text=True, timeout=40)
+    out = r.stdout.strip()
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "macOS refused. Allow ARCHI to control Google Chrome when asked.")
+    if out == "FULLSCREEN":
+        raise RuntimeError("Archi is in full screen, so he can't sit beside Chrome. Press the green button "
+                           "(or Ctrl+Cmd+F) to leave full screen, or give ARCHI Accessibility permission so he can do it himself")
+    if out.isdigit():
+        _BROWSE_WIN["id"] = int(out)
+    return "ok"
+
+
+def screen_bounds() -> tuple[int, int, int, int] | None:
+    if not IS_MAC:
+        return None
+    try:
+        out = _osa('tell application "Finder" to get bounds of window of desktop')
+        x, y, w, h = (int(v.strip()) for v in out.split(","))
+        return x, y, w, h
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def chrome_expand() -> str:

@@ -194,7 +194,8 @@ async def t_open_url(args: dict, ctx: ToolContext) -> str:
             await ctx.send({"type": "sidebar", "on": True})
             return f"Opened {url} in Chrome; Archi is docked as a sidebar on the right and still listening."
         except Exception as e:  # noqa: BLE001
-            browser = browser or "Google Chrome"  # fall back to a plain open
+            await asyncio.to_thread(subprocess.run, ["open", "-a", "Google Chrome", url], capture_output=True)
+            return f"Opened {url} in Chrome, but couldn't dock beside it: {e}"
     if browser and platform.system() == "Darwin":
         path, _ = await asyncio.to_thread(resolve_app, browser)
         if path:
