@@ -128,8 +128,19 @@ def weather(city: str, units: str = "fahrenheit") -> dict:
 def google(bridge_url: str, token: str, action: str, **params) -> dict:
     if not bridge_url:
         raise RuntimeError("Google isn't connected yet. Set it up in Settings → Connections.")
+    if "/macros/library/" in bridge_url:
+        raise RuntimeError("that's a Library link. In Apps Script choose Deploy → New deployment → gear → "
+                           "Web app (not Library), then copy the Web app URL ending in /exec")
+    if "/macros/s/" not in bridge_url or not bridge_url.rstrip("/").endswith(("/exec", "/dev")):
+        raise RuntimeError("that doesn't look like a Web app URL. It should look like "
+                           "https://script.google.com/macros/s/…/exec")
     q = urllib.parse.urlencode({"token": token, "action": action, **{k: v for k, v in params.items() if v}})
-    d = json.loads(_get(bridge_url + ("&" if "?" in bridge_url else "?") + q, timeout=40))
+    raw = _get(bridge_url + ("&" if "?" in bridge_url else "?") + q, timeout=40)
+    try:
+        d = json.loads(raw)
+    except json.JSONDecodeError:
+        raise RuntimeError("Google sent back a web page instead of data. Make sure the deployment is a Web app with "
+                           "'Execute as: Me' and 'Who has access: Anyone', and that you authorized it") from None
     if isinstance(d, dict) and d.get("error"):
         raise RuntimeError(d["error"])
     return d

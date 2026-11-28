@@ -584,7 +584,7 @@ const alarm = () => tone([988, 784, 988, 784, 988], 0.22, 0.08);
 function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   S.ws = ws;
-  ws.onopen = () => { S.connected = true; setConn("ONLINE", "live"); };
+  ws.onopen = () => { S.connected = true; S.offlineNoted = false; setConn("ONLINE", "live"); };
   ws.onclose = () => {
     if (S.poweredOff || S.updating) { if (S.updating) setTimeout(connect, 1500); return; }
     S.connected = false; setConn("OFFLINE", "down");
@@ -677,7 +677,7 @@ $("#power-ok").onclick = powerOff;
 
 function sendUser(text) {
   if (SHUTDOWN_RX.test(text) && text.split(/\s+/).length <= 6) { addMsg("user", esc(text), "YOU"); return powerOff(); }
-  if (!S.connected) return sysMsg("Not connected to the core. Retrying…");
+  if (!S.connected) { if (!S.offlineNoted) { sysMsg("Not connected to the core. Retrying…"); S.offlineNoted = true; } return; }
   stopSpeaking(); ttsReset();
   if (S.busy) finalizeAI();
   addMsg("user", esc(text), "YOU");

@@ -1,6 +1,6 @@
 {
-  "version": "3.4.1",
+  "version": "3.4.2",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Fixes split view: Archi leaves macOS full screen first and opens pages in his own Chrome window right beside him on the same desktop (no black half, no disconnected window). 'Home screen' mode now fills the screen without a separate full-screen space."
+  "notes": "Clearer Google setup: Archi now explains exactly what's wrong if the link is a Library link or not a Web app URL. 'Not connected' no longer repeats in the log."
 }
