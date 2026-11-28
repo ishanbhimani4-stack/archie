@@ -497,7 +497,10 @@ async def sidebar(state: str):
 async def wallpaper(body: WallpaperIn):
     theme = body.theme if body.theme in ("classic", "sunshine") else "classic"
     src = HERE / "static" / f"wallpaper-{theme}.jpg"
-    dst = T.DATA_DIR / f"wallpaper-{theme}.jpg"  # a stable copy outside the app folder
+    import time as _t
+    for old in T.DATA_DIR.glob("wallpaper-*.jpg"):  # macOS caches by path, so use a fresh name each time
+        old.unlink(missing_ok=True)
+    dst = T.DATA_DIR / f"wallpaper-{theme}-{int(_t.time())}.jpg"
     shutil.copyfile(src, dst)
     try:
         await asyncio.to_thread(I.set_wallpaper, dst)

@@ -1,6 +1,6 @@
 {
-  "version": "3.5.1",
+  "version": "3.5.2",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "No more random cut-offs: a possible interruption only pauses Archi, and he carries on if it was just noise. By default he's interrupted only when you say \u201cArchi\u201d, \u201cstop\u201d or \u201cwait\u201d (changeable in Settings \u2192 Voice & Look)."
+  "notes": "Redesigned wallpapers that keep the lock-screen clock, Dock and desktop icons clear. Re-apply yours in Settings \u2192 Voice & Look."
 }
