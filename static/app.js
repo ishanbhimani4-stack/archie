@@ -166,7 +166,8 @@ const LABELS = {
   idle: ["STANDING BY", () => S.micOff ? "Microphone off: Archi can't hear anything" : VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archi”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
   listening: ["LISTENING", () => "Go ahead."],
   thinking: ["PROCESSING", () => "Working on it…"],
-  speaking: ["RESPONDING", () => VP.bargeIn && (lastVoice || S.wake || VP.always) ? "Just start talking to interrupt" : "Press <kbd>Esc</kbd> to interrupt"],
+  speaking: ["RESPONDING", () => !VP.bargeIn || !(lastVoice || S.wake || VP.always) ? "Press <kbd>Esc</kbd> to interrupt"
+    : VP.bargeMode === "normal" ? "Just start talking to interrupt" : "Say “Archi” or “stop” to interrupt"],
 };
 function setState(s, sub) {
   S.state = s;
@@ -406,6 +407,7 @@ function ttsFeed(delta, final = false) {
 }
 function ttsReset() { TTS.buf = ""; TTS.inCode = false; TTS.saidCodeNote = false; }
 function stopSpeaking() {
+  if (typeof BARGE !== "undefined" && BARGE.paused) endBarge(false);
   NV.gen++; NV.chain = Promise.resolve();
   try { NV.src && NV.src.stop(); } catch {} NV.src = null;
   if (synth) synth.cancel(); TTS.queue = 0; ttsReset();
@@ -436,7 +438,9 @@ async function pollVoice() {
    ====================================================================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const VP = {
-  bargeIn: store.get("bargeIn", true), followUp: store.get("followUp", true),
+  bargeMode: store.get("bargeMode", store.get("bargeIn", true) === false ? "off" : "strict"),  // off | strict | normal
+  get bargeIn() { return this.bargeMode !== "off"; },
+  followUp: store.get("followUp", true),
   followSecs: store.get("followSecs", 8), always: store.get("always", false),
 };
 let rec = null, recActive = false, recMode = null, pttFinal = "", armedUntil = 0, lastVoice = false;
@@ -450,7 +454,7 @@ function isEcho(t) {
   const recent = SPOKEN.filter(x => Date.now() - x.at < 25000);
   if (!recent.length) return false;
   const hit = w.filter(x => recent.some(r => r.w.has(x))).length;
-  return hit / w.length >= 0.6;
+  return hit / w.length >= 0.5;
 }
 const isSpeaking = () => S.state === "speaking" || !!NV.src || !!(synth && synth.speaking);
 
@@ -516,13 +520,25 @@ function onLoopResult(e) {
     const r = e.results[k], txt = r[0].transcript.trim();
     if (!txt) continue;
     if (isSpeaking()) {
-      // Barge-in: real speech from Ishan (not Archi's own voice) cuts him off.
+      // Barge-in, made robust: a possible interruption only PAUSES Archi. He stops for real only
+      // when a genuine command follows; otherwise he carries on where he left off.
       if (!VP.bargeIn || isEcho(txt)) continue;
-      if (words(txt).length >= 2 || WAKE.test(txt)) {
-        interrupt(); armedUntil = Date.now() + 8000; ensureMicAnalyser();
-        setState("listening"); setCaption(null, txt.replace(WAKE, ""));
-        if (r.isFinal) fire(txt.replace(WAKE, ""));
+      const called = WAKE.test(txt) || STOP_RX.test(txt);
+      const sustained = VP.bargeMode === "normal" && words(txt).length >= 3;
+      if (!called && !sustained && !BARGE.paused) continue;
+      if (!BARGE.paused) pauseSpeech();
+      if (!r.isFinal) { BARGE.heard = txt; continue; }
+      const cmd = txt.replace(WAKE, "").trim();
+      if (STOP_RX.test(txt) && words(cmd).length <= 3) {            // "stop" / "wait" / "never mind"
+        endBarge(false); interrupt(); afterReply(); continue;
       }
+      if (words(cmd).length >= 2 && (called || sustained)) {          // a real new request
+        endBarge(false); interrupt(); armedUntil = Date.now() + 8000; fire(cmd); continue;
+      }
+      if (WAKE.test(txt) && words(cmd).length < 2) {                // just "Archi" → stop and listen
+        endBarge(false); interrupt(); armWake(); continue;
+      }
+      endBarge(true);                                               // noise: keep talking
       continue;
     }
     const armed = VP.always || Date.now() < armedUntil;
@@ -541,6 +557,22 @@ function onLoopResult(e) {
     }
   }
 }
+/* ---- pause-then-confirm barge-in ---- */
+const STOP_RX = /\b(stop|wait|hold on|hang on|pause|quiet|shush|shut up|enough|never ?mind|cancel|that's enough)\b/i;
+const BARGE = { paused: false, timer: null, heard: "" };
+function pauseSpeech() {
+  BARGE.paused = true; BARGE.heard = "";
+  try { audioCtx && audioCtx.state === "running" && audioCtx.suspend(); } catch {}
+  try { synth && synth.speaking && synth.pause(); } catch {}
+  clearTimeout(BARGE.timer);
+  BARGE.timer = setTimeout(() => endBarge(true), 2500);  // nothing real followed → carry on
+}
+function endBarge(resume) {
+  clearTimeout(BARGE.timer); BARGE.paused = false; BARGE.heard = "";
+  try { audioCtx && audioCtx.state === "suspended" && audioCtx.resume(); } catch {}
+  if (resume) { try { synth && synth.paused && synth.resume(); } catch {} }
+}
+
 function armWake() {
   armedUntil = Date.now() + 8000; chime(); setState("listening"); ensureMicAnalyser();
 }
@@ -1071,13 +1103,13 @@ function shouldMorningBrief() {
 
 /* ---- voice prefs (interrupt / follow-up / always listening) ---- */
 function renderVoicePrefs() {
-  $("#vp-barge").checked = VP.bargeIn; $("#vp-follow").checked = VP.followUp;
+  $("#vp-barge").value = VP.bargeMode; $("#vp-follow").checked = VP.followUp;
   $("#vp-secs").value = VP.followSecs; $("#vp-always").checked = VP.always;
 }
 function saveVoicePrefs() {
-  VP.bargeIn = $("#vp-barge").checked; VP.followUp = $("#vp-follow").checked;
+  VP.bargeMode = $("#vp-barge").value; VP.followUp = $("#vp-follow").checked;
   VP.followSecs = Math.max(3, Math.min(30, +$("#vp-secs").value || 8)); VP.always = $("#vp-always").checked;
-  store.set("bargeIn", VP.bargeIn); store.set("followUp", VP.followUp); store.set("followSecs", VP.followSecs); store.set("always", VP.always);
+  store.set("bargeMode", VP.bargeMode); store.set("followUp", VP.followUp); store.set("followSecs", VP.followSecs); store.set("always", VP.always);
   if (VP.always) ensureMicAnalyser();
   ensureLoop(); if (S.state === "idle") setState("idle");
 }

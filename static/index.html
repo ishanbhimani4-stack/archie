@@ -322,7 +322,14 @@
     </div>
 
     <div class="sect">Conversation</div>
-    <label class="check"><input type="checkbox" id="vp-barge"> Interrupt Archi by talking <small>(he stops the moment you speak; headphones make this even more reliable)</small></label>
+    <label class="field"><span>Interrupting Archi while he talks</span>
+      <select id="vp-barge">
+        <option value="strict">When I say “Archi”, “stop” or “wait” (recommended: no accidental cut-offs)</option>
+        <option value="normal">Whenever I start talking (more natural, more sensitive to noise)</option>
+        <option value="off">Never: only with Esc or the stop button</option>
+      </select>
+      <small>A possible interruption only pauses him; if it was just noise, he carries on where he left off.</small>
+    </label>
     <label class="check"><input type="checkbox" id="vp-follow"> Keep listening for <input type="number" id="vp-secs" min="3" max="30" class="tiny"> seconds after he answers <small>(follow up without saying "Archi")</small></label>
     <label class="check"><input type="checkbox" id="vp-always"> Always listening, no wake word at all <small>(anything said nearby is sent to Archi and counts toward your plan)</small></label>
 

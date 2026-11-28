@@ -1,6 +1,6 @@
 {
-  "version": "3.5.0",
+  "version": "3.5.1",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "New microphone button in the top bar (or press M): when it's off, Archi can't hear anything until you turn it back on. Gmail now only tells you about emails from real people, not newsletters, promotions or no-reply notifications."
+  "notes": "No more random cut-offs: a possible interruption only pauses Archi, and he carries on if it was just noise. By default he's interrupted only when you say \u201cArchi\u201d, \u201cstop\u201d or \u201cwait\u201d (changeable in Settings \u2192 Voice & Look)."
 }
