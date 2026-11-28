@@ -392,10 +392,11 @@ async def t_get_weather(args: dict, ctx: ToolContext) -> str:
 async def t_check_email(args: dict, ctx: ToolContext) -> str:
     import integrations as I
     url, tok = _bridge()
+    people = not args.get("include_automated", False)
     msgs = await asyncio.to_thread(I.gmail, url, tok, args.get("query") or "is:unread in:inbox newer_than:3d",
-                                   int(args.get("limit") or 8))
+                                   int(args.get("limit") or 8), people)
     if not msgs:
-        return "No matching emails."
+        return "No matching emails from real people." if people else "No matching emails."
     return json.dumps(msgs)
 
 
@@ -535,8 +536,12 @@ TOOLS = {t["schema"]["name"]: t for t in [
     _tool("get_weather", "Current weather and today's forecast. Defaults to Ishan's saved city.",
           {"city": {"type": "string"}}, [], t_get_weather),
     _tool("check_email",
-          "Search Ishan's Gmail (read-only). `query` uses Gmail search syntax; default is unread inbox mail from the last 3 days.",
-          {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, [], t_check_email),
+          "Search Ishan's Gmail (read-only). By default only emails from actual people are returned (newsletters, "
+          "promotions, receipts and no-reply notifications are filtered out). Set include_automated=true ONLY when Ishan "
+          "explicitly asks about automated mail (receipts, orders, a newsletter, a service). `query` uses Gmail search "
+          "syntax; default is unread inbox mail from the last 3 days.",
+          {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+           "include_automated": {"type": "boolean"}}, [], t_check_email),
     _tool("read_planner", "Read Ishan's study planner (his linked Google Sheets/Docs) to answer questions about "
           "assignments, deadlines, exams and study plans.", {}, [], t_read_planner),
     _tool("daily_briefing", "Gather weather, top news, unread email, study planner and held messages in ONE call. "

@@ -1,6 +1,6 @@
 {
-  "version": "3.4.2",
+  "version": "3.5.0",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Clearer Google setup: Archi now explains exactly what's wrong if the link is a Library link or not a Web app URL. 'Not connected' no longer repeats in the log."
+  "notes": "New microphone button in the top bar (or press M): when it's off, Archi can't hear anything until you turn it back on. Gmail now only tells you about emails from real people, not newsletters, promotions or no-reply notifications."
 }

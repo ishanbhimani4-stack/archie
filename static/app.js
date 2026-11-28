@@ -12,6 +12,7 @@ const store = {
    State
    ====================================================================== */
 const S = {
+  micOff: store.get("micOff", false),
   usage: null, poweredOff: false, engineSel: "plan",
   ws: null, connected: false, config: {},
   state: "idle",               // idle | listening | thinking | speaking
@@ -103,7 +104,7 @@ const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValu
    ====================================================================== */
 let audioCtx = null, analyser = null, micStream = null, freq = null;
 async function ensureMicAnalyser() {
-  if (analyser) return;
+  if (analyser || S.micOff) return;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -162,7 +163,7 @@ async function ensureMicAnalyser() {
    UI state
    ====================================================================== */
 const LABELS = {
-  idle: ["STANDING BY", () => VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archi”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
+  idle: ["STANDING BY", () => S.micOff ? "Microphone off: Archi can't hear anything" : VP.always ? "Always listening: just talk" : S.wake ? "Listening for “Archi”…" : "Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to speak, or type below"],
   listening: ["LISTENING", () => "Go ahead."],
   thinking: ["PROCESSING", () => "Working on it…"],
   speaking: ["RESPONDING", () => VP.bargeIn && (lastVoice || S.wake || VP.always) ? "Just start talking to interrupt" : "Press <kbd>Esc</kbd> to interrupt"],
@@ -473,6 +474,7 @@ function makeRec(continuous) {
   return r;
 }
 function startPTT() {
+  if (S.micOff) { toast("<b>Microphone is off</b><p>Press the mic button in the top bar to let Archi hear you again.</p>", "", 5000); return; }
   if (!SR) return sysMsg("Speech recognition isn't supported in this browser. Use Chrome or Edge.");
   interrupt();
   stopRec();
@@ -488,6 +490,7 @@ function startPTT() {
 }
 
 function loopShouldRun() {
+  if (S.micOff) return false;
   if (!SR || S.poweredOff || recMode === "ptt" || !$("#confirm").hidden) return false;
   if (S.wake || VP.always || Date.now() < armedUntil) return true;
   return isSpeaking() && VP.bargeIn && lastVoice;
@@ -977,6 +980,23 @@ async function setFocus(minutes, reason = "focus mode") {
 }
 $("#focus-pill").onclick = () => setFocus(0);
 
+/* ---- microphone off: Archi hears nothing until it's turned back on ---- */
+function setMicOff(off) {
+  S.micOff = off; store.set("micOff", off);
+  document.documentElement.classList.toggle("mic-off", off);
+  const b = $("#btn-hear"); b.classList.toggle("off", off);
+  b.title = off ? "Microphone OFF: Archi can't hear anything. Click to turn it back on (M)" : "Microphone on: click so Archi can't hear anything (M)";
+  $("#btn-mic").disabled = off;
+  if (off) {
+    armedUntil = 0; stopRec(); recMode = null; $("#btn-mic").classList.remove("on");
+    try { micStream && micStream.getTracks().forEach(t => t.stop()); } catch {}  // release the mic (macOS orange dot goes away)
+    micStream = null; analyser = null;
+  } else if (S.wake || VP.always) { ensureMicAnalyser(); ensureLoop(); }
+  if (S.state === "idle" || S.state === "listening") setState("idle");
+}
+$("#btn-hear").onclick = () => { setMicOff(!S.micOff); sysMsg(S.micOff ? "Microphone off. Archi can't hear anything until you turn it back on." : "Microphone on."); };
+setMicOff(S.micOff);
+
 /* ---- Archi's screen (pages + study sheets inside his window) ---- */
 const SCR = { url: "", doc: "" };
 async function openScreen(title) {
@@ -1144,6 +1164,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (!$("#power").hidden) $("#power").hidden = true; else if (!$("#settings").hidden) $("#settings").hidden = true; else cancelTurn(); }
   if (e.code === "Space" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); recMode === "ptt" ? rec?.stop() : startPTT(); }
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (!typing && (e.key === "m" || e.key === "M") && !e.metaKey && !e.ctrlKey) { e.preventDefault(); $("#btn-hear").click(); }
   if (!typing && e.key === "/") { e.preventDefault(); $("#input").focus(); }
 });
 

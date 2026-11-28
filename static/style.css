@@ -648,3 +648,11 @@ html.screen-on .timers { position: static; flex-direction: row; flex-wrap: wrap;
   html.screen-on .layout { display: flex; flex-direction: column; overflow: auto; }
   html.screen-on #screen { min-height: 60vh; }
 }
+
+/* microphone off */
+#btn-hear .slash { opacity: 0; }
+#btn-hear.off { border-color: var(--danger); background: rgba(255, 59, 92, .12); }
+#btn-hear.off svg { stroke: var(--danger); }
+#btn-hear.off .slash { opacity: 1; }
+.mic:disabled { opacity: .35; cursor: not-allowed; animation: none; }
+html.mic-off #state-sub { color: var(--danger); }

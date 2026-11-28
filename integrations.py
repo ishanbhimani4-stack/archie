@@ -154,8 +154,32 @@ def google_doc_id(link: str) -> tuple[str, str] | None:
     return ("sheet" if m.group(1) == "spreadsheets" else "doc"), m.group(2)
 
 
-def gmail(bridge_url, token, query="is:unread in:inbox newer_than:3d", limit=8) -> list[dict]:
-    return google(bridge_url, token, "gmail", q=query, max=str(limit)).get("messages", [])
+PEOPLE_QUERY = " -category:promotions -category:social -category:updates -category:forums -from:(noreply OR no-reply OR donotreply OR do-not-reply)"
+_BOT_LOCAL = re.compile(r"(no-?reply|do-?not-?reply|notification|notify|newsletter|news|digest|updates?|alerts?|mailer|"
+                        r"marketing|promo|offers?|deals|support|help|info|hello|team|billing|receipts?|invoice|orders?|"
+                        r"account|security|verify|admin|system|automated|bounce|postmaster|feedback|survey|store|shop)", re.I)
+_BOT_DOMAIN = re.compile(r"(mailchimp|sendgrid|amazonses|mailgun|substack|medium\.com|linkedin|facebookmail|instagram|"
+                         r"youtube|twitter|x\.com|tiktok|reddit|discord|quora|pinterest|spotify|netflix|amazon|ebay|"
+                         r"classroom\.google|accounts\.google|google\.com|apple\.com|microsoft|canva|notion|github|"
+                         r"duolingo|khanacademy|collegeboard|naviance|schoology|canvas|instructure|remind\.com)", re.I)
+
+
+def is_from_person(sender: str) -> bool:
+    """Heuristic: True if an email looks like it came from an actual person, not an automated sender."""
+    m = re.search(r"<([^>]+)>", sender or "")
+    addr = (m.group(1) if m else sender or "").strip().lower()
+    local, _, domain = addr.partition("@")
+    if not local or _BOT_LOCAL.search(local) or _BOT_DOMAIN.search(domain):
+        return False
+    return True
+
+
+def gmail(bridge_url, token, query="is:unread in:inbox newer_than:3d", limit=8, people_only=True) -> list[dict]:
+    q = query + (PEOPLE_QUERY if people_only else "")
+    msgs = google(bridge_url, token, "gmail", q=q, max=str(min(20, limit * 2 if people_only else limit))).get("messages", [])
+    if people_only:
+        msgs = [m for m in msgs if is_from_person(m.get("from", ""))]
+    return msgs[:limit]
 
 
 def planner(bridge_url, token, links: list[str], max_chars: int = 12000) -> list[dict]:
