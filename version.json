@@ -1,6 +1,6 @@
 {
-  "version": "3.5.2",
+  "version": "3.5.3",
   "repo": "ishanbhimani4-stack/archie",
   "branch": "main",
-  "notes": "Redesigned wallpapers that keep the lock-screen clock, Dock and desktop icons clear. Re-apply yours in Settings \u2192 Voice & Look."
+  "notes": "Archi no longer mistakes his own voice for yours after long replies like briefings. Your study planner is read around today's date, so upcoming deadlines show up instead of old completed items."
 }

@@ -52,7 +52,10 @@ function sheet_(id, tab) {
   return {
     title: ss.getName(),
     sheets: sheets.filter(Boolean).map(function (sh) {
-      return { name: sh.getName(), rows: sh.getDataRange().getDisplayValues().slice(0, 400) };
+      const all = sh.getDataRange().getDisplayValues();
+      // keep the header + the most recent rows, so new deadlines are never cut off
+      const rows = all.length <= 2000 ? all : [all[0]].concat(all.slice(-1999));
+      return { name: sh.getName(), rows: rows };
     })
   };
 }

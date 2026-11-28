@@ -182,6 +182,65 @@ def gmail(bridge_url, token, query="is:unread in:inbox newer_than:3d", limit=8, 
     return msgs[:limit]
 
 
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def _row_date(row: list) -> dt.date | None:
+    """Find a date in a spreadsheet row (9/25, 9/25/2025, 2025-09-25, Sep 25, Thursday September 25)."""
+    today = dt.date.today()
+    for cell in row:
+        c = str(cell).strip().lower()
+        if not c:
+            continue
+        m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", c)
+        if m:
+            y, mo, d = map(int, m.groups())
+        else:
+            m = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", c)
+            if m:
+                mo, d = int(m.group(1)), int(m.group(2))
+                y = int(m.group(3)) if m.group(3) else None
+            else:
+                m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?", c)
+                if not m:
+                    continue
+                mo, d = _MONTHS[m.group(1)], int(m.group(2))
+                y = int(m.group(3)) if m.group(3) else None
+        if y is not None and y < 100:
+            y += 2000
+        if y is None:  # no year: pick the occurrence closest to today (school-year friendly)
+            cands = []
+            for yy in (today.year - 1, today.year, today.year + 1):
+                try:
+                    cands.append(dt.date(yy, mo, d))
+                except ValueError:
+                    pass
+            if not cands:
+                continue
+            return min(cands, key=lambda x: abs((x - today).days))
+        try:
+            return dt.date(y, mo, d)
+        except ValueError:
+            continue
+    return None
+
+
+def _focus_rows(rows: list[list], keep_past_days: int = 7, max_rows: int = 120) -> tuple[list[list], str]:
+    """Keep the header plus rows dated from about a week ago onward; fall back to the most recent rows."""
+    if not rows:
+        return rows, ""
+    header, body = rows[0], rows[1:]
+    today = dt.date.today()
+    dated = [(r, _row_date(r)) for r in body]
+    n_dated = sum(1 for _, dd in dated if dd)
+    if n_dated >= 3:
+        keep = [r for r, dd in dated if dd and dd >= today - dt.timedelta(days=keep_past_days)]
+        keep.sort(key=_row_date)
+        note = f"(showing {len(keep[:max_rows])} rows dated from {(today - dt.timedelta(days=keep_past_days)).isoformat()} onward, out of {len(body)})"
+        return [header] + keep[:max_rows], note
+    return [header] + body[-max_rows:], f"(showing the last {min(len(body), max_rows)} of {len(body)} rows)"
+
+
 def planner(bridge_url, token, links: list[str], max_chars: int = 12000) -> list[dict]:
     out = []
     for link in links:
@@ -195,7 +254,8 @@ def planner(bridge_url, token, links: list[str], max_chars: int = 12000) -> list
                 text = []
                 for sh in d.get("sheets", []):
                     rows = [r for r in sh.get("rows", []) if any(str(c).strip() for c in r)]
-                    text.append(f"## {sh.get('name')}\n" + "\n".join(" | ".join(str(c) for c in r) for r in rows))
+                    rows, note = _focus_rows(rows)
+                    text.append(f"## {sh.get('name')} {note}\n" + "\n".join(" | ".join(str(c) for c in r) for r in rows))
                 body = "\n\n".join(text)
             else:
                 body = d.get("text", "")

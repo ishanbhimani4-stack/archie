@@ -445,16 +445,18 @@ const VP = {
 };
 let rec = null, recActive = false, recMode = null, pttFinal = "", armedUntil = 0, lastVoice = false;
 const WAKE = /\b(?:hey|ok|okay|yo)?[\s,]*\b(archie|archy|archi|archee|harchie|r\.? ?chi)\b[,.!?]?\s*/i;
-const SPOKEN = [];  // recent sentences Archi said (for echo filtering), kept ~25s
+const SPOKEN = [];  // everything Archi said in this reply (+60s after), for echo filtering
+const ECHO_MS = 90000;
 
 const words = (t) => (t.toLowerCase().match(/[a-z0-9']+/g) || []);
-function noteSpoken(t) { SPOKEN.push({ at: Date.now(), w: new Set(words(t)) }); while (SPOKEN.length && Date.now() - SPOKEN[0].at > 25000) SPOKEN.shift(); }
+function noteSpoken(t) { SPOKEN.push({ at: Date.now(), w: new Set(words(t)) }); while (SPOKEN.length && Date.now() - SPOKEN[0].at > ECHO_MS) SPOKEN.shift(); }
 function isEcho(t) {
   const w = words(t); if (!w.length) return true;
-  const recent = SPOKEN.filter(x => Date.now() - x.at < 25000);
+  const recent = SPOKEN.filter(x => Date.now() - x.at < ECHO_MS);
   if (!recent.length) return false;
   const hit = w.filter(x => recent.some(r => r.w.has(x))).length;
-  return hit / w.length >= 0.5;
+  // Long transcripts that largely match what he said are his own voice coming back through the speakers.
+  return hit / w.length >= (w.length >= 6 ? 0.4 : 0.5);
 }
 const isSpeaking = () => S.state === "speaking" || !!NV.src || !!(synth && synth.speaking);
 
@@ -584,6 +586,9 @@ function interrupt() {
   return was;
 }
 function afterReply() {
+  // Flush anything the recognizer buffered while Archi was talking (his own voice),
+  // so the follow-up window starts with a clean slate.
+  if (recMode === "loop") { stopRec(); recMode = null; }
   // Follow-up window: keep listening briefly after a spoken exchange, no wake word needed.
   if (VP.followUp && lastVoice && !S.poweredOff && SR) {
     armedUntil = Date.now() + VP.followSecs * 1000;
